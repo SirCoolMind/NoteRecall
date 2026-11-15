@@ -430,6 +430,7 @@ export function registerHome(Alpine) {
         if (this.saidQuery && this._readyKey !== null && key !== this._readyKey) this.searchSaid();
         this._readyKey = key;
         if (first && !Alpine.store("route").id) this.comeBack();
+        if (first && Alpine.store("route").id) this.$nextTick(() => this.revealActiveRow());   // opened straight on a meeting
       } catch (e) {
         this.offline = true;   // transient: keep what we have and retry
       }

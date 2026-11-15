@@ -69,7 +69,7 @@ def test_search_filters_and_survives_open_and_back(live_server, browser_page, da
     expect(rows(page)).to_have_count(45)
 
     # Search by title (case-insensitive) and by quick-summary text.
-    search = page.get_by_role("searchbox")
+    search = page.get_by_role("searchbox", name="Search titles, summaries and what was said")
     search.fill("BUDGET")
     expect(rows(page)).to_have_count(9)
     expect(page.get_by_text("9 of 45")).to_be_visible()
@@ -99,7 +99,7 @@ def test_search_filters_and_survives_open_and_back(live_server, browser_page, da
     expect(page.get_by_role("heading", name="Weekly sync 037")).to_be_visible()
 
     page.get_by_role("link", name="Back").click()
-    expect(page.get_by_role("searchbox")).to_have_value("Weekly")
+    expect(page.get_by_role("searchbox", name="Search titles, summaries and what was said")).to_have_value("Weekly")
     expect(page.locator('[data-row-id="seed-037"]')).to_have_class(re.compile("is-marked"))
     page.wait_for_function("document.activeElement && document.activeElement.closest('[data-row-id]')?.dataset.rowId === 'seed-037'")
     assert abs(page.evaluate("window.scrollY") - before) < 8
@@ -109,7 +109,7 @@ def test_search_filters_and_survives_open_and_back(live_server, browser_page, da
     page.locator('[data-row-id="seed-037"]').get_by_role("link", name="Ready. Open Weekly sync 037").click()
     expect(page.get_by_role("heading", name="Weekly sync 037")).to_be_visible()
     page.go_back()
-    expect(page.get_by_role("searchbox")).to_have_value("Weekly")
+    expect(page.get_by_role("searchbox", name="Search titles, summaries and what was said")).to_have_value("Weekly")
     assert abs(page.evaluate("window.scrollY") - before) < 8
 
 

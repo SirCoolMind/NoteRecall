@@ -476,6 +476,8 @@ code.sinline { overflow-wrap: anywhere; }
     position: sticky; top: calc(var(--masthead-h) + var(--ribbon-h, 82px)); z-index: 4;
     margin-top: calc(var(--sp-5) * -1); padding-top: var(--sp-3); background: var(--paper);
   }
+  /* On Summary the search box keeps its room, unseen, so the tab row is the same height on both tabs. */
+  .tools > .find[style*="display: none"] { display: flex !important; visibility: hidden; }
 }
 
 /* Edit sits on the line itself, beside the menu. */
