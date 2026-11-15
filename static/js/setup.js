@@ -47,6 +47,7 @@ export function registerSetup(Alpine) {
       } catch (e) {
         this.error = true;
       }
+      window.dispatchEvent(new CustomEvent("boot-done", { detail: "setup" }));
       this.syncPolling();
     },
 

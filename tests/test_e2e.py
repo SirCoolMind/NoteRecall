@@ -46,8 +46,8 @@ def live_server(client, monkeypatch):
     sock.close()
 
 
-@pytest.fixture
-def browser_page():
+@pytest.fixture(params=["jadual", "meja", "minit"])
+def browser_page(request):
     try:
         pw = sync_api.sync_playwright().start()
     except Exception as e:  # pragma: no cover
@@ -58,7 +58,12 @@ def browser_page():
         pw.stop()
         pytest.skip(f"Chromium not installed (python -m playwright install chromium): {e}")
     context = browser.new_context(accept_downloads=True)
+    if request.param != "jadual":
+        # Runs before any page script, on every load: every test runs under each design.
+        context.add_init_script(
+            f"try {{ localStorage.setItem('noterecall.design', '{request.param}'); }} catch (e) {{}}")
     page = context.new_page()
+    page.design = request.param
     page.set_default_timeout(10_000)
     expect.set_options(timeout=10_000)
     yield page

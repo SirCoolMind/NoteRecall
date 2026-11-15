@@ -336,5 +336,6 @@ export function registerSettings(Alpine) {
     // ---------------------------------------------------------------- interface (kept in this browser)
     setLang(lang) { Alpine.store("i18n").set(lang); this.flash("interface"); },
     setTheme(mode) { Alpine.store("theme").set(mode); this.flash("interface"); },
+    setDesign(name) { Alpine.store("design").set(name); this.flash("interface"); },
   }));
 }

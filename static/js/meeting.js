@@ -268,8 +268,13 @@ export function registerMeeting(Alpine) {
         this.layoutRibbon();
         const plot = this.$refs.plot;
         if (plot && typeof ResizeObserver === "function") {
-          plotObserver = new ResizeObserver(() => this.layoutRibbon());
+          // The tabs and search stick directly under the ribbon, whatever height the ribbon wraps to.
+          const ribbon = this.$refs.ribbon;
+          const syncRibbon = () => { if (ribbon) rootEl.style.setProperty("--ribbon-h", ribbon.offsetHeight + "px"); };
+          plotObserver = new ResizeObserver(() => { this.layoutRibbon(); syncRibbon(); });
           plotObserver.observe(plot);
+          if (ribbon) plotObserver.observe(ribbon);
+          syncRibbon();
         }
         this.applyMoment();
       },
@@ -483,7 +488,10 @@ export function registerMeeting(Alpine) {
         const ribbon = this.$refs.ribbon;
         if (!el || !ribbon || this.tab !== "transcript") return;
         const rect = el.getBoundingClientRect();
-        const top = ribbon.getBoundingClientRect().bottom + 24;
+        // Whatever sticks lowest (the ribbon, or the tabs and search under it) is the top edge of the reading area.
+        const tools = rootEl.querySelector(".tools");
+        const stuck = tools && getComputedStyle(tools).position === "sticky" ? tools.getBoundingClientRect().bottom : 0;
+        const top = Math.max(ribbon.getBoundingClientRect().bottom, Math.min(stuck, window.innerHeight / 2)) + 24;
         const bottom = window.innerHeight - 24;
         if (rect.top >= top && rect.bottom <= bottom) return;
         const y = window.scrollY + rect.top - (top + (bottom - top) * 0.3);
@@ -981,6 +989,8 @@ export function registerMeeting(Alpine) {
         this.format = f;
         saveFormat(f);
         this.closeMenu(true);
+        // Choosing a format is asking for that file: download it now, and keep it as the default.
+        this.$nextTick(() => rootEl.querySelector(".split__main")?.click());
       },
       onMenuKey(e) {
         const items = [...this.$refs.menu.querySelectorAll("[role=menuitemradio]")];

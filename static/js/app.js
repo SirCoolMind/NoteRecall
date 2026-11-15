@@ -3,6 +3,7 @@ import { detectLanguage, saveLanguage, loadDictionaries, translate } from "./i18
 import { registerIcons } from "./icons.js";
 import { registerSegmented } from "./segmented.js";
 import { createThemeStore } from "./theme.js";
+import { createDesignStore } from "./design.js";
 import { registerHome } from "./home.js";
 import { registerMeeting } from "./meeting.js";
 import { registerSettings } from "./settings.js";
@@ -12,6 +13,15 @@ import { parseRoute } from "./route.js";
 
 document.addEventListener("alpine:init", () => {
   const Alpine = window.Alpine;
+
+  // boot.js holds the first paint; it is released once the language, the readiness check and the
+  // first list have each settled (loaded or failed), so the page appears once, in its final layout.
+  const waiting = new Set(["i18n", "setup", "home"]);
+  window.addEventListener("boot-done", (e) => {
+    waiting.delete(e.detail);
+    if (!waiting.size) document.documentElement.classList.remove("is-booting");
+  });
+  const bootDone = (what) => window.dispatchEvent(new CustomEvent("boot-done", { detail: what }));
 
   registerIcons(Alpine);
   registerSegmented(Alpine);
@@ -24,6 +34,7 @@ document.addEventListener("alpine:init", () => {
       this.dicts = await loadDictionaries();
       this.set(detectLanguage(), false);
       this.ready = true;
+      bootDone("i18n");
     },
     set(lang, persist = true) {
       this.lang = lang;
@@ -34,6 +45,7 @@ document.addEventListener("alpine:init", () => {
   });
 
   Alpine.store("theme", createThemeStore());
+  Alpine.store("design", createDesignStore());
 
   // $t('key', {var: 1}) in templates; reactive to language changes.
   Alpine.magic("t", () => (key, vars) => Alpine.store("i18n").t(key, vars));

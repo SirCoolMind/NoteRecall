@@ -533,3 +533,69 @@
   .said__hit { grid-template-columns: 4rem minmax(0, 1fr); }
   .said__text { grid-column: 1 / -1; }
 }
+
+/* ============================================================================================
+   Nothing jumps, and the next thing is in reach. These rules are shared by every design.
+   ============================================================================================ */
+
+/* First paint waits until the language, the readiness check and the first list are in (boot.js, app.js):
+   the page appears once, already in its final layout. */
+html.is-booting .view, html.is-booting .masthead__tools { visibility: hidden; }
+
+/* Settings holds one size on every tab; only the panel scrolls, and its scrollbar has a reserved gutter. */
+.smodal { height: min(720px, 85vh); height: min(720px, 85dvh); }
+.smodal__body { scrollbar-gutter: stable; }
+@media (max-width: 720px) { .smodal { height: 100%; height: 100dvh; } }
+
+/* The upload status keeps its band whether or not there is something to say. */
+.drop-slot__status.is-idle { display: flex; visibility: hidden; }
+.upload { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-4); }
+.upload__line { grid-column: 1; min-width: 0; }
+.upload__more { grid-column: 2; grid-row: 1; align-self: center; white-space: nowrap; }
+.upload .bar { grid-column: 1 / -1; }
+
+/* Once there are recordings the slot gives the screen back to them: one line to act, one line of options. */
+@media (min-width: 901px) {
+  .home.has-meetings .drop-slot {
+    display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); align-items: center;
+    gap: var(--sp-3) var(--sp-4); padding: var(--sp-4) var(--sp-5);
+  }
+  .home.has-meetings .drop-slot__icon { width: 32px; height: 32px; }
+  .home.has-meetings .drop-slot__title { font-size: var(--fs-title); white-space: nowrap; }
+  .home.has-meetings .drop-slot__pick { display: contents; }
+  .home.has-meetings .drop-slot__hint,
+  .home.has-meetings .drop-slot__status { grid-column: 4; grid-row: 1; min-width: 0; max-width: none; }
+  .home.has-meetings .drop-slot:has(.drop-slot__status:not(.is-idle)) .drop-slot__hint { visibility: hidden; }
+  .home.has-meetings .link,
+  .home.has-meetings .drop-slot__options { grid-column: 1 / -1; }
+}
+@media (max-width: 900px) {
+  .home.has-meetings .drop-slot { padding: var(--sp-4); gap: var(--sp-3); }
+  .home.has-meetings .drop-slot__icon { display: none; }
+  .home.has-meetings .drop-slot__title { font-size: var(--fs-heading); }
+}
+@media (max-width: 480px) {
+  /* Eight speaker choices wrap as two even rows of four, not six and a stretched pair. */
+  .drop-slot .opt:last-child { width: 100%; }
+  .drop-slot .opt:last-child .pick { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
+  .drop-slot .opt:last-child .pick__opt:nth-child(n + 5) { border-top: 1px solid var(--on-action); }
+  .drop-slot .opt:last-child .pick__opt:nth-child(5) { border-left: 0; }
+}
+
+/* The engine named on the ready line is the way to change it. */
+a.setup-line__text { color: inherit; text-decoration: underline dashed; text-underline-offset: 0.3em; text-decoration-thickness: 1.5px; }
+a.setup-line__text:hover { text-decoration-style: solid; }
+
+/* A recording dragged over the window, on any screen: the whole window is the slot. */
+.dropveil {
+  position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; pointer-events: none;
+  background: color-mix(in srgb, var(--action) 90%, transparent); color: var(--on-action);
+}
+.dropveil__box {
+  display: grid; justify-items: center; gap: var(--sp-3); padding: var(--sp-7) var(--sp-8);
+  border: 3px dashed var(--on-action); border-radius: var(--r-panel);
+  font: 700 var(--fs-title)/var(--lh-tight) var(--font-slot); text-align: center;
+}
+.dropveil .icon { width: 48px; height: 48px; }
+.home.has-meetings .privacy { margin-top: var(--sp-3); }
+.home.has-meetings .toolbar { margin-top: var(--sp-4); }

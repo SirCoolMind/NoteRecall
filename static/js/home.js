@@ -6,6 +6,7 @@ import { titleEditing } from "./title-edit.js";
 import { setTabTitle } from "./tabtitle.js";
 import { meetingHref, markQuery } from "./route.js";
 import { formatTime } from "./ribbon.js";
+import { elementContext } from "./keys.js";
 
 const POLL_MS = 2000;
 const PAGE_SIZE = 30;          // finished recordings shown per step
@@ -155,7 +156,7 @@ export function registerHome(Alpine) {
         if (!Alpine.store("route").id) this._scrollY = window.scrollY;
       }, { passive: true });
       this.$watch("$store.route.id", (id) => {
-        if (id) { this.leave(id); return; }
+        if (id) { this.leave(id); this.$nextTick(() => this.revealActiveRow()); return; }
         // Coming back from a meeting: titles or statuses may have changed meanwhile.
         this.refresh();
         this.comeBack();
@@ -273,12 +274,46 @@ export function registerHome(Alpine) {
       this.acceptFiles([...e.target.files]);
       e.target.value = "";
     },
-    onDragLeave(e) {
-      if (!e.currentTarget.contains(e.relatedTarget)) this.dragging = false;
+    // The whole window takes a dropped recording, on any screen: no aiming at the slot.
+    carriesFiles(e) { return [...(e.dataTransfer?.types || [])].includes("Files"); },
+    onWindowDrag(e) {
+      if (this.locked || !this.carriesFiles(e) || document.querySelector("dialog[open]")) return;
+      this.dragging = true;
     },
-    onDrop(e) {
+    onWindowDragLeave(e) {
+      if (!e.relatedTarget) this.dragging = false;   // the pointer left the window
+    },
+    onWindowDrop(e) {
+      const was = this.dragging;
       this.dragging = false;
-      this.acceptFiles([...(e.dataTransfer?.files || [])]);
+      if (!was || document.querySelector("dialog[open]")) return;
+      const files = [...(e.dataTransfer?.files || [])];
+      if (!files.length) return;
+      this.acceptFiles(files);
+      if (Alpine.store("route").id) location.hash = "#/";   // show the schedule row it becomes
+    },
+
+    // "/" jumps to the schedule search, as it does inside a meeting.
+    onHomeKey(e) {
+      if (Alpine.store("route").id || e.defaultPrevented || e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      const where = elementContext(e.target);
+      if (where.typing || where.ownKeys) return;
+      const box = document.querySelector(".finder__input");
+      if (!box || !box.offsetParent) return;
+      e.preventDefault();
+      box.focus();
+      box.select();
+    },
+
+    // Designs that keep the list beside the open meeting: bring that meeting's row into the list's view.
+    revealActiveRow() {
+      const list = document.querySelector(".view > .page");
+      if (!list || getComputedStyle(list).overflowY !== "auto") return;
+      const row = list.querySelector(".row.is-active");
+      if (!row) return;
+      const a = row.getBoundingClientRect(), b = list.getBoundingClientRect();
+      if (a.top < b.top + 8 || a.bottom > b.bottom - 8) list.scrollTop += a.top - b.top - (b.height - a.height) / 2;
     },
 
     acceptFiles(files) {
@@ -398,6 +433,7 @@ export function registerHome(Alpine) {
       } catch (e) {
         this.offline = true;   // transient: keep what we have and retry
       }
+      window.dispatchEvent(new CustomEvent("boot-done", { detail: "home" }));
       if (this.offline || this.items.some((m) => m.kind === "queued" || m.kind === "processing")) {
         this._timer = setTimeout(() => this.refresh(), POLL_MS);
       }

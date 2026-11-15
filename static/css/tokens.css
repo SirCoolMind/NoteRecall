@@ -114,7 +114,8 @@
 }
 
 /* ---- browser surfaces carry the design too ---- */
-html { background: var(--paper); }
+/* The gutter is always reserved: a page growing past the window must not push everything sideways. */
+html { background: var(--paper); scrollbar-gutter: stable; }
 body {
   margin: 0; background: var(--paper); color: var(--ink);
   font: 400 var(--fs-body)/var(--lh-body) var(--font-body);

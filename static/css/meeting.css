@@ -461,3 +461,39 @@ code.sinline { overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   .live__line { grid-template-columns: 1fr; gap: var(--sp-1); }
 }
+
+/* ============================================================================================
+   Shared by every design: the tabs and search stay in reach, and a line is corrected in one click.
+   ============================================================================================ */
+
+/* The header keeps its room while the meeting loads, and the tab row its height before the search box arrives. */
+.meeting__head .wrap { min-height: 7rem; box-sizing: border-box; }
+.tools { min-height: calc(var(--target) + var(--sp-2) + 1px); box-sizing: border-box; }
+
+/* Tabs and search stick under the ribbon, so Summary and Find are never a scroll away. */
+@media (min-width: 721px) {
+  .tools {
+    position: sticky; top: calc(var(--masthead-h) + var(--ribbon-h, 82px)); z-index: 4;
+    margin-top: calc(var(--sp-5) * -1); padding-top: var(--sp-3); background: var(--paper);
+  }
+}
+
+/* Edit sits on the line itself, beside the menu. */
+.line { grid-template-columns: 5.5rem 11rem minmax(0, 1fr) auto; }
+.line__tools { display: flex; }
+.line__edit {
+  width: var(--target); height: var(--target); padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--ink-2); border: 0; border-radius: var(--r-control); cursor: pointer; opacity: 0;
+  transition: opacity var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out);
+}
+.line__edit::before {
+  content: ""; width: 20px; height: 20px; background: currentColor;
+  -webkit-mask: url("../icons/pencil.svg") center / contain no-repeat; mask: url("../icons/pencil.svg") center / contain no-repeat;
+}
+.line:hover .line__edit, .line.is-now .line__edit, .line.is-open .line__edit, .line__edit:focus-visible { opacity: 1; }
+@media (hover: none) { .line__edit { opacity: 1; } }
+.line__edit:hover { background: var(--sheet); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+@media (max-width: 900px) { .line { grid-template-columns: 5rem 9rem minmax(0, 1fr) auto; } }
+@media (max-width: 720px) { .line { grid-template-columns: 4.5rem minmax(0, 1fr) auto; } }
+/* The "Loading" line and the header never share a frame: that one frame pushed the transcript down and back. */
+.meeting__head .wrap:has(> .mhead) > .mnote { display: none !important; }

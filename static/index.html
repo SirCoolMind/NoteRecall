@@ -10,12 +10,16 @@
   <link rel="stylesheet" href="/static/css/meeting.css">
   <link rel="stylesheet" href="/static/css/setup.css">
   <link rel="stylesheet" href="/static/css/updates.css">
+  <link rel="stylesheet" href="/static/css/designs/meja.tokens.css">
+  <link rel="stylesheet" href="/static/css/designs/meja.css">
+  <link rel="stylesheet" href="/static/css/designs/minit.tokens.css">
+  <link rel="stylesheet" href="/static/css/designs/minit.css">
   <script src="/static/js/boot.js"></script>
   <!-- Document order matters: app.js registers on alpine:init, then Alpine starts. -->
   <script type="module" src="/static/js/app.js"></script>
   <script defer src="/static/vendor/alpine.min.js"></script>
 </head>
-<body x-data="shell" x-cloak>
+<body x-data="shell" x-cloak :data-view="$store.route.id ? 'meeting' : 'home'">
   <a class="skip-link" href="#view" x-text="$t('app.skip')"></a>
 
   <div class="shell">
@@ -64,7 +68,7 @@
         <div data-mount="setup-panel" x-data="{ s: $store.setup }">
         <p class="setup-line" x-show="s.ready" x-cloak>
           <span x-icon="'check'"></span>
-          <span class="setup-line__text" x-text="s.readyText"></span>
+          <a class="setup-line__text" href="#settings/transcription" x-text="s.readyText"></a>
           <a class="setup-line__link" href="#settings/checks" x-text="$t('setup.ready.details')"></a>
         </p>
 
@@ -154,11 +158,18 @@
         <div class="sr-only" role="status" aria-live="polite" x-text="s.announcement"></div>
       </div>
 
-        <section class="home" x-data="home" x-show="!$store.route.id" aria-labelledby="drop-title"
-                 @dragover.window.prevent @drop.window.prevent @settings-defaults.window="applyDefaults($event.detail)" @settings-links.window="links = $event.detail.on">
+        <section class="home" :class="{ 'has-meetings': items.length }" x-data="home" x-show="!$store.route.id" aria-labelledby="drop-title"
+                 @dragenter.window="onWindowDrag($event)" @dragover.window.prevent @dragleave.window="onWindowDragLeave($event)" @drop.window.prevent="onWindowDrop($event)"
+                 @keydown.window="onHomeKey($event)"
+                 @settings-defaults.window="applyDefaults($event.detail)" @settings-links.window="links = $event.detail.on">
+          <!-- A recording dragged over the window on any screen: the whole window takes it. -->
+          <template x-teleport="body">
+            <div class="dropveil" x-show="dragging" x-cloak aria-hidden="true">
+              <div class="dropveil__box"><span x-icon="'upload'"></span><span x-text="$t('home.drop.title')"></span></div>
+            </div>
+          </template>
           <div class="drop-slot" :class="{ 'is-over': dragging, 'is-busy': uploading, 'is-locked': locked }" role="group" aria-labelledby="drop-title" :aria-disabled="locked"
-               @dragenter.prevent="dragging = true" @dragover.prevent="dragging = true"
-               @dragleave="onDragLeave($event)" @drop.prevent="onDrop($event)" @click="onSlotClick($event)">
+               @click="onSlotClick($event)">
             <span class="drop-slot__icon" x-icon="'upload'"></span>
             <h1 id="drop-title" class="drop-slot__title" x-text="$t('home.drop.title')"></h1>
 
@@ -236,7 +247,7 @@
                 <h2 class="group__title" :id="'group-' + g.key"><span x-text="groupTitle(g)"></span><span class="lamp" x-show="g.key === 'on_now' && g.items.some((m) => m.kind === 'processing')" x-cloak aria-hidden="true"></span></h2>
                 <ol class="rows">
                   <template x-for="m in g.items" :key="m.id">
-                    <li class="row" :class="['row--' + m.kind, markedId === m.id ? 'is-marked' : '']" :data-row-id="m.id" @click="onRowClick(m, $event)">
+                    <li class="row" :class="['row--' + m.kind, markedId === m.id ? 'is-marked' : '', $store.route.id === m.id ? 'is-active' : '']" :data-row-id="m.id" @click="onRowClick(m, $event)">
                       <div class="row__main">
                         <span class="row__time tabular" :class="{ 'is-unknown': !hasLength(m) }"><span class="sr-only" x-text="$t('row.length_label')"></span><template x-for="(p, i) in slotParts(m)" :key="i"><span class="row__len"><span x-text="p.n"></span><span class="row__unit" x-text="p.u"></span></span></template><span x-show="!hasLength(m)" aria-hidden="true">—</span></span>
 
@@ -679,6 +690,9 @@
                         </template>
                       </span>
                       <span class="line__tools" @click.stop>
+                        <button type="button" class="line__edit" :data-edit-line="i"
+                                :aria-label="$t('line.edit') + ' · ' + fmt(seg.start)" :title="$t('line.edit')"
+                                @click="editText(i)"></button>
                         <button type="button" class="line__more" aria-haspopup="menu" :aria-expanded="menuLine === i" :data-more="i"
                                 :aria-label="$t('line.more', { time: fmt(seg.start) })" :title="$t('line.more.title')"
                                 @click="toggleLineMenu(i)"></button>
@@ -986,6 +1000,31 @@
           <label class="choice choice--short" :class="{ 'is-on': $store.theme.mode === 'system' }">
             <input type="radio" name="theme" :checked="$store.theme.mode === 'system'" @change="setTheme('system')">
             <span class="choice__name" x-text="$t('set.theme.system')"></span>
+          </label>
+        </fieldset>
+
+        <fieldset class="choices" id="set-design">
+          <legend class="field__label" x-text="$t('set.design.label')"></legend>
+          <label class="choice" :class="{ 'is-on': $store.design.value === 'jadual' }">
+            <input type="radio" name="design" :checked="$store.design.value === 'jadual'" @change="setDesign('jadual')">
+            <span class="choice__text">
+              <span class="choice__name" x-text="$t('set.design.jadual')"></span>
+              <span class="choice__desc" x-text="$t('set.design.jadual.desc')"></span>
+            </span>
+          </label>
+          <label class="choice" :class="{ 'is-on': $store.design.value === 'meja' }">
+            <input type="radio" name="design" :checked="$store.design.value === 'meja'" @change="setDesign('meja')">
+            <span class="choice__text">
+              <span class="choice__name" x-text="$t('set.design.meja')"></span>
+              <span class="choice__desc" x-text="$t('set.design.meja.desc')"></span>
+            </span>
+          </label>
+          <label class="choice" :class="{ 'is-on': $store.design.value === 'minit' }">
+            <input type="radio" name="design" :checked="$store.design.value === 'minit'" @change="setDesign('minit')">
+            <span class="choice__text">
+              <span class="choice__name" x-text="$t('set.design.minit')"></span>
+              <span class="choice__desc" x-text="$t('set.design.minit.desc')"></span>
+            </span>
           </label>
         </fieldset>
       </section>
