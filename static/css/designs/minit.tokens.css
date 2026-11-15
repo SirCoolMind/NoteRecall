@@ -1,1 +1,111 @@
-/* placeholder: filled in by the lead */
+/* Minit (minutes) tokens. Active when <html data-design="minit">; the same custom-property names as
+   tokens.css, so every shared rule follows. Theme follows the OS; [data-theme] overrides it.
+   Literata (SIL OFL, static/fonts/OFL-Literata.txt) is the reading face; controls use the system UI face. */
+
+@font-face { font-family: "Literata"; src: url("../../fonts/literata-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Literata"; src: url("../../fonts/literata-600.woff2") format("woff2"); font-weight: 600 700; font-display: swap; }
+
+:root[data-design="minit"] {
+  /* ---- type: a book face for what was said, a plain sans for what you press ---- */
+  --font-read: "Literata", Georgia, Cambria, "Times New Roman", serif;   /* titles, transcript, summary */
+  --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Roboto", sans-serif;
+  --font-slot: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Roboto", sans-serif;
+  --font-code: "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace;
+
+  --fs-meta: 0.875rem;        /* 14px: the floor */
+  --fs-small: 0.9375rem;      /* 15px */
+  --fs-body: 1rem;            /* 16px UI */
+  --fs-transcript: 1.1875rem; /* 19px reading text */
+  --fs-heading: 1.3125rem;    /* 21px */
+  --fs-title: 2rem;           /* 32px meeting title */
+  --fs-time: 1rem;
+  --fs-display: 1.75rem;
+
+  --lh-tight: 1.2;
+  --lh-body: 1.55;
+  --lh-transcript: 1.7;
+  --measure: 66ch;
+
+  /* ---- space: generous, one page wide ---- */
+  --page-max: 60rem;          /* the sheet */
+  --masthead-h: 56px;
+  --target: 44px;
+  --margin-col: 9.5rem;       /* the left margin where speakers and times hang */
+
+  /* ---- shape: the sheet is square-cut; controls are soft; stamps are slightly rounded ---- */
+  --r-slot: 2px;
+  --r-control: 8px;
+  --r-panel: 10px;
+  --r-stamp: 5px;
+
+  --shadow-sheet: 0 1px 2px rgb(28 26 43 / 0.08), 0 12px 32px -12px rgb(28 26 43 / 0.22);
+  --shadow-pop: 0 8px 22px -6px rgb(28 26 43 / 0.28), 0 1px 3px rgb(28 26 43 / 0.16);
+  --shadow-modal: 0 22px 50px -12px rgb(28 26 43 / 0.4), 0 2px 6px rgb(28 26 43 / 0.18);
+
+  /* ---- colour: white bond on a lilac-grey desk, stamp-pad violet ink ---- */
+  --paper: #e6e5ee;           /* the desk */
+  --sheet: #ffffff;           /* the page */
+  --rule: #dcdae6;
+  --rule-strong: #a5a1ba;
+  --ink: #1b1929;
+  --ink-2: #555069;
+
+  --masthead: #e6e5ee;        /* no coloured bar: the letterhead sits on the desk */
+  --on-masthead: #1b1929;
+  --on-masthead-2: #a5a1ba;
+
+  --action: #482da3;          /* stamp-pad violet: the primary button, links, the stamps */
+  --on-action: #ffffff;
+  --action-hover: #5a3dbd;
+  --stamp: #482da3;
+  --wash: #f1eefb;            /* the faint violet wash under the current line */
+
+  --on-air: #b3261e;          /* failure only (with icon and struck form) */
+  --on-air-soft: #fbe7e5;
+  --next: #7d5600;
+  --next-fill: #d99a00;
+  --processing: #482da3;
+  --processing-soft: #e5e0f6;
+
+  --focus: #d99a00;
+  --selection: #dcd4f6;
+  --hit: #ffe7a1;
+
+  --spk-0: #1f5fd1; --spk-1: #0b7a5c; --spk-2: #a34a06; --spk-3: #a8238f;
+  --spk-4: #0b6f86; --spk-5: #6a3bd0; --spk-6: #b93a0a; --spk-7: #4b7a0c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-design="minit"]:not([data-theme="light"]) {
+    --paper: #14121d; --sheet: #1d1a2a; --rule: #302c45; --rule-strong: #524c72;
+    --ink: #ece9f6; --ink-2: #aaa5c3;
+    --masthead: #14121d; --on-masthead: #ece9f6; --on-masthead-2: #524c72;
+    --action: #b7a4ff; --on-action: #17132b; --action-hover: #cabcff;
+    --stamp: #b7a4ff; --wash: #262142;
+    --on-air: #ff6f64; --on-air-soft: #3b1820;
+    --next: #f0b93a; --next-fill: #f0b93a;
+    --processing: #b7a4ff; --processing-soft: #2a2450;
+    --focus: #f0b93a; --selection: #3a3170; --hit: #5a4a12;
+    --spk-0: #79a7ff; --spk-1: #3fd0a4; --spk-2: #f0a840; --spk-3: #f080dc;
+    --spk-4: #5ccfe0; --spk-5: #b79bff; --spk-6: #ff8f66; --spk-7: #a8d860;
+    --shadow-sheet: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -12px rgb(0 0 0 / 0.6);
+    --shadow-pop: 0 8px 22px -6px rgb(0 0 0 / 0.65), 0 1px 3px rgb(0 0 0 / 0.5);
+    --shadow-modal: 0 22px 50px -12px rgb(0 0 0 / 0.75), 0 2px 6px rgb(0 0 0 / 0.5);
+  }
+}
+:root[data-design="minit"][data-theme="dark"] {
+  --paper: #14121d; --sheet: #1d1a2a; --rule: #302c45; --rule-strong: #524c72;
+  --ink: #ece9f6; --ink-2: #aaa5c3;
+  --masthead: #14121d; --on-masthead: #ece9f6; --on-masthead-2: #524c72;
+  --action: #b7a4ff; --on-action: #17132b; --action-hover: #cabcff;
+  --stamp: #b7a4ff; --wash: #262142;
+  --on-air: #ff6f64; --on-air-soft: #3b1820;
+  --next: #f0b93a; --next-fill: #f0b93a;
+  --processing: #b7a4ff; --processing-soft: #2a2450;
+  --focus: #f0b93a; --selection: #3a3170; --hit: #5a4a12;
+  --spk-0: #79a7ff; --spk-1: #3fd0a4; --spk-2: #f0a840; --spk-3: #f080dc;
+  --spk-4: #5ccfe0; --spk-5: #b79bff; --spk-6: #ff8f66; --spk-7: #a8d860;
+  --shadow-sheet: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -12px rgb(0 0 0 / 0.6);
+  --shadow-pop: 0 8px 22px -6px rgb(0 0 0 / 0.65), 0 1px 3px rgb(0 0 0 / 0.5);
+  --shadow-modal: 0 22px 50px -12px rgb(0 0 0 / 0.75), 0 2px 6px rgb(0 0 0 / 0.5);
+}

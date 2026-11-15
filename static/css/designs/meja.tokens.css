@@ -1,1 +1,106 @@
-/* placeholder: filled in by the lead */
+/* Meja (workbench) tokens. Active when <html data-design="meja">; the same custom-property names as
+   tokens.css, so every shared rule follows. Theme follows the OS; [data-theme] overrides it.
+   No font files: Meja is set in the system UI face. */
+
+:root[data-design="meja"] {
+  /* ---- type: one system face at two weights; density comes from rows, never from tiny text ---- */
+  --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Roboto", "Helvetica Neue", sans-serif;
+  --font-slot: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Roboto", "Helvetica Neue", sans-serif;
+  --font-code: "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace;
+
+  --fs-meta: 0.875rem;        /* 14px: still the floor */
+  --fs-small: 0.875rem;       /* 14px */
+  --fs-body: 0.9375rem;       /* 15px UI */
+  --fs-transcript: 1rem;      /* 16px transcript */
+  --fs-heading: 1.0625rem;    /* 17px section headings */
+  --fs-title: 1.375rem;       /* 22px meeting title */
+  --fs-time: 0.9375rem;       /* lengths sit in a table column, not a slot face */
+  --fs-display: 1.375rem;
+
+  --lh-tight: 1.2;
+  --lh-body: 1.45;
+  --lh-transcript: 1.5;
+  --measure: 78ch;
+
+  /* ---- space: the same 4px scale, tighter rows ---- */
+  --page-max: 1680px;
+  --masthead-h: 48px;
+  --target: 36px;             /* mouse and trackpad; touch screens get 44px below */
+  --rail-w: 22.5rem;          /* the meeting list beside an open meeting */
+  --row-h: 40px;
+
+  /* ---- shape: one small radius everywhere ---- */
+  --r-slot: 4px;
+  --r-control: 4px;
+  --r-panel: 6px;
+
+  --shadow-pop: 0 6px 18px -4px rgb(14 24 22 / 0.28), 0 1px 3px rgb(14 24 22 / 0.18);
+  --shadow-modal: 0 18px 44px -10px rgb(14 24 22 / 0.42), 0 2px 6px rgb(14 24 22 / 0.2);
+
+  /* ---- colour: graphite and pine, with one highlighter ---- */
+  --paper: #e8ecea;           /* bench ground */
+  --sheet: #fbfcfb;           /* work surfaces */
+  --rule: #d2d9d6;
+  --rule-strong: #9aa7a3;
+  --ink: #141d1b;
+  --ink-2: #4a5955;
+
+  --masthead: #1b2624;        /* graphite bar and rail head */
+  --on-masthead: #f2f6f4;
+  --on-masthead-2: #8fa39d;
+
+  --action: #0e5a4a;          /* pine: the primary button */
+  --on-action: #ffffff;
+  --action-hover: #137060;
+
+  --mark: #e4f060;            /* the highlighter: current line, search hits, the open row */
+  --mark-ink: #141d1b;        /* text on the highlighter */
+
+  --on-air: #bf2a1c;          /* playhead; failure (with icon and struck form) */
+  --on-air-soft: #f9e4e0;
+  --next: #7d5600;
+  --next-fill: #dba313;
+  --processing: #0e5a4a;
+  --processing-soft: #d6e8e2;
+
+  --focus: #1f63e0;
+  --selection: #cbe6dd;
+  --hit: #e4f060;
+
+  --spk-0: #1f5fd1; --spk-1: #0b7a5c; --spk-2: #a34a06; --spk-3: #a8238f;
+  --spk-4: #0b6f86; --spk-5: #6a3bd0; --spk-6: #b93a0a; --spk-7: #4b7a0c;
+}
+@media (pointer: coarse) { :root[data-design="meja"] { --target: 44px; --row-h: 48px; } }
+
+@media (prefers-color-scheme: dark) {
+  :root[data-design="meja"]:not([data-theme="light"]) {
+    --paper: #111716; --sheet: #19211f; --rule: #2b3835;
+    --rule-strong: #465752; --ink: #e7efec; --ink-2: #9db0aa;
+    --masthead: #0b100f; --on-masthead: #e7efec; --on-masthead-2: #6f837d;
+    --action: #7fd8c0; --on-action: #0b1512; --action-hover: #9ee6d2;
+    --mark: #d3e04a; --mark-ink: #10160f;
+    --on-air: #ff6f61; --on-air-soft: #3a1b17;
+    --next: #f0b93a; --next-fill: #f0b93a;
+    --processing: #7fd8c0; --processing-soft: #1c3a33;
+    --focus: #8ab4ff; --selection: #24463e; --hit: #d3e04a;
+    --spk-0: #79a7ff; --spk-1: #3fd0a4; --spk-2: #f0a840; --spk-3: #f080dc;
+    --spk-4: #5ccfe0; --spk-5: #b79bff; --spk-6: #ff8f66; --spk-7: #a8d860;
+    --shadow-pop: 0 6px 18px -4px rgb(0 0 0 / 0.6), 0 1px 3px rgb(0 0 0 / 0.5);
+    --shadow-modal: 0 18px 44px -10px rgb(0 0 0 / 0.7), 0 2px 6px rgb(0 0 0 / 0.5);
+  }
+}
+:root[data-design="meja"][data-theme="dark"] {
+  --paper: #111716; --sheet: #19211f; --rule: #2b3835; --rule-strong: #465752;
+  --ink: #e7efec; --ink-2: #9db0aa;
+  --masthead: #0b100f; --on-masthead: #e7efec; --on-masthead-2: #6f837d;
+  --action: #7fd8c0; --on-action: #0b1512; --action-hover: #9ee6d2;
+  --mark: #d3e04a; --mark-ink: #10160f;
+  --on-air: #ff6f61; --on-air-soft: #3a1b17;
+  --next: #f0b93a; --next-fill: #f0b93a;
+  --processing: #7fd8c0; --processing-soft: #1c3a33;
+  --focus: #8ab4ff; --selection: #24463e; --hit: #d3e04a;
+  --spk-0: #79a7ff; --spk-1: #3fd0a4; --spk-2: #f0a840; --spk-3: #f080dc;
+  --spk-4: #5ccfe0; --spk-5: #b79bff; --spk-6: #ff8f66; --spk-7: #a8d860;
+  --shadow-pop: 0 6px 18px -4px rgb(0 0 0 / 0.6), 0 1px 3px rgb(0 0 0 / 0.5);
+  --shadow-modal: 0 18px 44px -10px rgb(0 0 0 / 0.7), 0 2px 6px rgb(0 0 0 / 0.5);
+}
