@@ -66,3 +66,13 @@ The speaker ribbon with the gliding On Air playhead: the whole meeting visible a
 - **Failed meetings:** shown struck through in red, with an icon, the error message, and a Retry action.
 - **Layout:** desktop-first, solid down to 1024px, still usable when narrower.
 - **Builders must not invent:** new export formats, any cloud default, marketing copy, or samples built from `data/`.
+
+## Three designs, one markup (2026-11)
+
+The surface now ships three designs chosen in Settings → General, applied at once through `<html data-design>` (absent means Jadual) and remembered in `localStorage` under `noterecall.design`. Wording, icons, features and shortcuts are the same in all three; only the stylesheets under `static/css/designs/` differ. Everything above describes the shared behaviour and the default design.
+
+- **Jadual Siaran (default):** the broadcast schedule described above. Unscoped CSS; also the behavioural baseline the other two layer over.
+- **Meja (workbench):** dense, graphite and pine, system UI face, 4px radius, hairlines instead of cards. Home is a table-like list with many rows on the first screen. With a meeting open at wide widths the list stays as a left rail and the meeting scrolls in the right pane. One highlighter colour marks the current line, search hits and the open row. Single pane below about 1100px.
+- **Minit (minutes):** one centred sheet on a lilac-grey desk, no coloured masthead. Literata for titles, transcript and summary; system sans for controls. Home is a numbered register. In a meeting the speaker and time hang in the left margin. Status pills are drawn as rubber stamps; stamp violet is the one action colour, red only for failure.
+
+Shared rules for all three: the Settings modal holds one size on every tab; nothing shifts on load or when an upload note appears; a recording can be dropped anywhere in the window; `/` focuses search on Home; each transcript line has a direct edit button; choosing an export format downloads it.

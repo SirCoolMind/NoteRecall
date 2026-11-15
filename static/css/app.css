@@ -575,7 +575,12 @@ html.is-booting .view, html.is-booting .masthead__tools { visibility: hidden; }
   .home.has-meetings .drop-slot__title { font-size: var(--fs-heading); }
 }
 @media (max-width: 480px) {
-  /* Eight speaker choices wrap as two even rows of four, not six and a stretched pair. */
+  /* Nothing is dropped on a phone: once there are meetings, the drop hint gives its room to the list. */
+  .home.has-meetings .drop-slot:not(.is-locked) .drop-slot__hint { display: none; }
+  /* The button says what the slot is for; the heading stays for screen readers only. */
+  .home.has-meetings .drop-slot__title {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }  /* Eight speaker choices wrap as two even rows of four, not six and a stretched pair. */
   .drop-slot .opt:last-child { width: 100%; }
   .drop-slot .opt:last-child .pick { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
   .drop-slot .opt:last-child .pick__opt:nth-child(n + 5) { border-top: 1px solid var(--on-action); }
