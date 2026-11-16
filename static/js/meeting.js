@@ -501,7 +501,10 @@ export function registerMeeting(Alpine) {
       },
 
       // The user is scrolling by hand: stop following playback for a moment.
-      userScrolled() { if (this.state === "ready") followUntil = performance.now() + FOLLOW_PAUSE_MS; },
+      userScrolled(e) {
+        if (e?.target?.closest?.(".view > .page")) return;   // scrolling a list beside the meeting is not scrolling the transcript
+        if (this.state === "ready") followUntil = performance.now() + FOLLOW_PAUSE_MS;
+      },
       onWindowKey(e) {
         if (this.state !== "ready" || e.defaultPrevented || !SCROLL_KEYS.includes(e.key)) return;
         if (e.target.closest?.("input, select, textarea, dialog, [role=slider], [role=menu], [role=tab]")) return;

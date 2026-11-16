@@ -31,10 +31,13 @@ document.addEventListener("alpine:init", () => {
     dicts: {},
     ready: false,
     async init() {
-      this.dicts = await loadDictionaries();
-      this.set(detectLanguage(), false);
-      this.ready = true;
-      bootDone("i18n");
+      try {
+        this.dicts = await loadDictionaries();
+        this.set(detectLanguage(), false);
+        this.ready = true;
+      } finally {
+        bootDone("i18n");   // never leave the page hidden behind a failed load
+      }
     },
     set(lang, persist = true) {
       this.lang = lang;

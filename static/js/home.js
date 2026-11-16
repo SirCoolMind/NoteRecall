@@ -278,7 +278,7 @@ export function registerHome(Alpine) {
     carriesFiles(e) { return [...(e.dataTransfer?.types || [])].includes("Files"); },
     onWindowDrag(e) {
       if (this.locked || !this.carriesFiles(e) || document.querySelector("dialog[open]")) return;
-      this.dragging = true;
+      if (!this.dragging) this.dragging = true;   // also on every dragover, so a missed enter cannot hide the veil
     },
     onWindowDragLeave(e) {
       if (!e.relatedTarget) this.dragging = false;   // the pointer left the window
@@ -290,7 +290,10 @@ export function registerHome(Alpine) {
       const files = [...(e.dataTransfer?.files || [])];
       if (!files.length) return;
       this.acceptFiles(files);
-      if (Alpine.store("route").id) location.hash = "#/";   // show the schedule row it becomes
+      // Show the schedule row it becomes, unless the list is already beside the meeting or an edit is open.
+      const listShown = document.querySelector(".view > .page")?.offsetParent != null;
+      const editing = [...document.querySelectorAll(".ledit, .mhead input, .who__input")].some((el) => el.offsetParent !== null);
+      if (Alpine.store("route").id && !listShown && !editing) location.hash = "#/";
     },
 
     // "/" jumps to the schedule search, as it does inside a meeting.

@@ -160,3 +160,61 @@ def test_settings_modal_keeps_its_size_on_every_tab(live_server, browser_page, v
             assert abs(box[k] - first[k]) <= 1, (
                 f"[{page.design} {viewport}] #settings-modal {k} on '{name}' is {box[k]}, "
                 f"on '{TABS[0]}' it is {first[k]}")
+
+
+def test_the_shared_page_fixture_really_runs_under_its_design(live_server, browser_page):  # noqa: F811
+    """Every browser test is run three times; this proves each run is in the design it claims."""
+    page = browser_page
+    page.goto(live_server + "/")
+    assert (design_attr(page) or "jadual") == page.design
+    # ...and that the design is more than an attribute: each one draws its own masthead.
+    bar = page.evaluate("getComputedStyle(document.querySelector('.masthead')).backgroundColor")
+    page.evaluate("document.documentElement.removeAttribute('data-design')")
+    default_bar = page.evaluate("getComputedStyle(document.querySelector('.masthead')).backgroundColor")
+    assert (bar == default_bar) == (page.design == "jadual")
+
+
+def _open_a_meeting_in_meja(page, live_server, fake_pipeline, tmp_path):
+    from conftest import make_wav_bytes
+    audio = tmp_path / "standup.wav"
+    audio.write_bytes(make_wav_bytes(seconds=3))
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(live_server + "/")
+    page.evaluate(f"localStorage.setItem('{KEY}', 'meja')")
+    page.reload()
+    page.get_by_label("Choose a recording").set_input_files(str(audio))
+    page.get_by_role("link", name="Ready. Open standup").click()
+    expect(page.get_by_text("Good morning, let us begin.")).to_be_visible()
+
+
+def test_meja_keeps_the_list_beside_the_open_meeting(live_server, plain_page, fake_pipeline, tmp_path):  # noqa: F811
+    page = plain_page
+    _open_a_meeting_in_meja(page, live_server, fake_pipeline, tmp_path)
+    row = page.locator("li.row.is-active")
+    expect(row).to_be_visible()
+    rail, meeting = page.locator(".view > .page").bounding_box(), page.locator("section.meeting").bounding_box()
+    assert rail["x"] + rail["width"] <= meeting["x"] + 1, "the list should sit to the left of the meeting"
+    # Below the two-pane width it is one pane again, as in the other designs.
+    page.set_viewport_size({"width": 900, "height": 800})
+    expect(row).to_be_hidden()
+
+
+def test_meja_title_edit_keeps_focus_and_both_titles_in_step(live_server, plain_page, fake_pipeline, tmp_path):  # noqa: F811
+    page = plain_page
+    _open_a_meeting_in_meja(page, live_server, fake_pipeline, tmp_path)
+    head = page.locator("section.meeting .mhead")
+    head.get_by_role("button", name="Edit title: standup").click()
+    box = head.get_by_label("Meeting title")
+    box.fill("Weekly sync")
+    box.press("Enter")
+    expect(head.get_by_role("heading", name="Weekly sync")).to_be_visible()
+    # The list row shows the new title at once, and focus is back on the header's own edit button.
+    expect(page.locator("li.row.is-active")).to_contain_text("Weekly sync")
+    assert page.evaluate("!!document.activeElement.closest('section.meeting')"), "focus left the meeting"
+    # Renaming from the list updates the open meeting's heading too.
+    page.locator("li.row.is-active").hover()
+    page.locator("li.row.is-active").get_by_role("button", name="Edit title: Weekly sync").click()
+    rbox = page.locator("li.row.is-active").get_by_label("Meeting title")
+    rbox.fill("Monday sync")
+    rbox.press("Enter")
+    expect(head.get_by_role("heading", name="Monday sync")).to_be_visible()

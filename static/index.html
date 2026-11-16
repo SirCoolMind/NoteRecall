@@ -159,7 +159,7 @@
       </div>
 
         <section class="home" :class="{ 'has-meetings': items.length }" x-data="home" x-show="!$store.route.id" aria-labelledby="drop-title"
-                 @dragenter.window="onWindowDrag($event)" @dragover.window.prevent @dragleave.window="onWindowDragLeave($event)" @drop.window.prevent="onWindowDrop($event)"
+                 @dragenter.window="onWindowDrag($event)" @dragover.window.prevent="onWindowDrag($event)" @title-changed.window="applyTitle($event.detail.id, $event.detail.title)" @dragleave.window="onWindowDragLeave($event)" @drop.window.prevent="onWindowDrop($event)"
                  @keydown.window="onHomeKey($event)"
                  @settings-defaults.window="applyDefaults($event.detail)" @settings-links.window="links = $event.detail.on">
           <!-- A recording dragged over the window on any screen: the whole window takes it. -->
@@ -356,7 +356,7 @@
       </div>
 
       <section class="meeting" x-data="meeting" x-show="$store.route.id" x-cloak
-               @wheel.window.passive="userScrolled()" @touchmove.window.passive="userScrolled()"
+               @wheel.window.passive="userScrolled($event)" @touchmove.window.passive="userScrolled($event)" @title-changed.window="applyTitle($event.detail.id, $event.detail.title)"
                @keydown.window="onShortcut($event); onWindowKey($event)" @pointerdown.window="onWindowPointer($event)">
 
         <div class="meeting__head">

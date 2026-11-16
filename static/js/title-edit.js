@@ -13,11 +13,19 @@ export function titleEditing() {
       this.draft = title;
     },
     returnFocus(id) {
-      // The same id can exist on Home (hidden) and in the meeting header; focus the one on screen.
+      // The same id can exist on Home and in the meeting header, and a design may show both at once:
+      // go back to the button in the part of the page that did the edit, else the one on screen.
+      const here = this.$root;
       this.$nextTick(() => {
+        const own = here?.querySelector(`[data-edit-for="${id}"]`);
         const buttons = [...document.querySelectorAll(`[data-edit-for="${id}"]`)];
-        (buttons.find((b) => b.offsetParent !== null) || buttons[0])?.focus();
+        ((own && own.offsetParent !== null ? own : null) || buttons.find((b) => b.offsetParent !== null) || buttons[0])?.focus();
       });
+    },
+    // The list and the open meeting can be on screen together: both hear a title change.
+    announceTitle(id, title) {
+      this.applyTitle(id, title);
+      window.dispatchEvent(new CustomEvent("title-changed", { detail: { id, title } }));
     },
     cancelEdit(id) {
       this.editing = null;
@@ -29,14 +37,14 @@ export function titleEditing() {
       if (viaKey) this.returnFocus(id);
       const title = this.draft.trim();
       if (!title || title === original) return;
-      this.applyTitle(id, title);          // optimistic; the next load confirms
+      this.announceTitle(id, title);       // optimistic; the next load confirms
       try {
         const res = await fetch(`/api/meetings/${id}`, {
           method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title }),
         });
         if (!res.ok) throw new Error(String(res.status));
       } catch (e) {
-        this.applyTitle(id, original);
+        this.announceTitle(id, original);
       }
       this.titleSaved();
     },

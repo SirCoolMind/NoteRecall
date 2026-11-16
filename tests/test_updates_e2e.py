@@ -81,7 +81,8 @@ def test_no_indicator_when_up_to_date_and_check_button_says_so(live_server, brow
     expect(page.get_by_role("link", name=re.compile("Update available"))).to_have_count(0)
     panel = page.get_by_role("tabpanel", name="Updates")
     page.get_by_role("button", name="Check for updates").click()
-    expect(panel.get_by_text("You're up to date")).to_be_visible()
+    # The same words are also announced in a screen-reader-only status line; look at the visible one.
+    expect(panel.locator("strong", has_text="You're up to date")).to_be_visible()
     expect(panel.get_by_role("button", name="Update now")).to_be_hidden()
 
 

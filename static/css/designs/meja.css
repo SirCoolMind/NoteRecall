@@ -66,7 +66,7 @@
   & .icon-btn--plain:hover { background: var(--paper); }
 
   & .upd-chip {
-    min-height: 32px; padding: 0 var(--sp-2) 0 var(--sp-2); gap: 6px;
+    min-height: 44px; /* a 44px target inside the 48px bar */ padding: 0 var(--sp-2) 0 var(--sp-2); gap: 6px;
     border: 1px solid color-mix(in srgb, var(--mark) 60%, transparent); border-radius: var(--r-control);
     color: var(--on-masthead); font: 600 var(--fs-small)/1 var(--font-body); letter-spacing: 0;
   }
@@ -957,5 +957,16 @@
   @media (prefers-reduced-motion: reduce) {
     & .bar__fill, & .pill--processing, & .lamp, & .fstate.is-saving .icon, & .ktest.is-testing .icon, & .is-spinning { animation: none; }
     & .row, & .line, & .drop-slot { transition: none; }
+  }
+}
+
+/* Touch screens: everything that can be pressed is a 44px target, in the rail too. */
+@media (pointer: coarse) {
+  :where(:root[data-design="meja"]) {
+    & .masthead__back, & .seg__btn, & .setup-line__link, & .row__read, & .said__more, & .fstate__retry, & .dlink,
+    & body[data-view="meeting"] .page .plate-btn,
+    & body[data-view="meeting"] .page .toolbar .pick__opt { min-height: 44px; }
+    & .seg__btn { min-width: 44px; }
+    & .row__edit, & body[data-view="meeting"] .page .row__edit { width: 44px; height: 44px; }
   }
 }

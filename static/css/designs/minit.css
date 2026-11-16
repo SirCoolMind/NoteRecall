@@ -15,9 +15,9 @@
   --minit-lpad: 6px;                                              /* transcript line padding: 32 + 12 = one 44px target */
 
   /* ---- browser surfaces ---- */
-  ::selection { background: var(--selection); color: var(--ink); }
-  * { scrollbar-color: var(--rule-strong) transparent; }
-  a { text-underline-offset: 0.22em; }
+  & ::selection { background: var(--selection); color: var(--ink); }
+  & * { scrollbar-color: var(--rule-strong) transparent; }
+  & a { text-underline-offset: 0.22em; }
 
   /* ================================================================================ shell */
   .masthead { background: var(--masthead); color: var(--on-masthead); border-bottom: 1px solid var(--rule); }
