@@ -13,7 +13,7 @@ const PAGE_SIZE = 30;          // finished recordings shown per step
 const VIEW_KEY = "noterecall.home.view";
 const MARK_MS = 2600;          // how long the row you came back from stays marked
 const STATUS_FILTERS = ["all", "ready", "progress", "failed"];
-const EXTENSIONS = ["mp3", "wav", "m4a", "mp4", "ogg", "opus", "flac", "aac", "webm"];
+const EXTENSIONS = ["mp3", "wav", "m4a", "mp4", "mkv", "ogg", "opus", "flac", "aac", "webm"];
 const MIN_SAID = 2;            // the server ignores shorter searches (search.py MIN_QUERY)
 
 export function statusKind(status) {

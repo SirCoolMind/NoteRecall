@@ -27,7 +27,7 @@
   "home.upload.done": "{name} added to the schedule.",
   "home.upload.failed": "Could not upload {name}: {reason}.",
   "home.upload.rejected": "{name} is not a supported recording. Use {types}.",
-  "home.upload.types": "MP3, WAV, M4A, MP4, OGG, FLAC, AAC, Opus or WebM",
+  "home.upload.types": "MP3, WAV, M4A, MP4, MKV, OGG, FLAC, AAC, Opus or WebM",
   "home.upload.network": "the server could not be reached",
   "schedule.on_now": "On now",
   "schedule.next": "Next",

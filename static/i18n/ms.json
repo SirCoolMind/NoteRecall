@@ -27,7 +27,7 @@
   "home.upload.done": "{name} ditambah ke jadual.",
   "home.upload.failed": "Gagal memuat naik {name}: {reason}.",
   "home.upload.rejected": "{name} bukan rakaman yang disokong. Gunakan {types}.",
-  "home.upload.types": "MP3, WAV, M4A, MP4, OGG, FLAC, AAC, Opus atau WebM",
+  "home.upload.types": "MP3, WAV, M4A, MP4, MKV, OGG, FLAC, AAC, Opus atau WebM",
   "home.upload.network": "pelayan tidak dapat dihubungi",
   "schedule.on_now": "Sedang berlangsung",
   "schedule.next": "Seterusnya",
