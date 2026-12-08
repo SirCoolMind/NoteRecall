@@ -7,6 +7,8 @@ import { setTabTitle } from "./tabtitle.js";
 import { meetingHref, markQuery } from "./route.js";
 import { formatTime } from "./ribbon.js";
 import { elementContext } from "./keys.js";
+import { recorderPart } from "./recorder.js";
+import { notifyFinished } from "./notify.js";
 
 const POLL_MS = 2000;
 const PAGE_SIZE = 30;          // finished recordings shown per step
@@ -102,6 +104,7 @@ function sendUpload(file, fields, onProgress) {
 export function registerHome(Alpine) {
   Alpine.data("home", () => ({
     ...titleEditing(),
+    ...recorderPart(),
 
     // upload options. Defaults come from Settings via /api/config, and follow it live.
     language: "",
@@ -480,6 +483,7 @@ export function registerHome(Alpine) {
       if (before === undefined || before === kind) return;
       const key = { queued: "live.queued", processing: "live.processing", ready: "live.ready", failed: "live.failed" }[kind];
       this.announcement = this.t(key, { title: m.title });
+      notifyFinished(m, kind, (k) => this.t(k));
     },
 
     readyKey() { return this.items.filter((m) => m.kind === "ready").map((m) => m.id).join(","); },

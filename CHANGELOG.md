@@ -28,6 +28,12 @@ Not in a numbered version yet.
 - **More downloads.** A Word document (.docx) with the summary and the
   transcript, a printable page to print or save as PDF, and web subtitles
   (.vtt) with speaker names. Headings follow the interface language.
+- **Record in the browser.** A Record button next to **Choose a recording**
+  uses your microphone. Stop sends the recording straight to the queue;
+  Discard throws it away. The browser asks before it uses the microphone.
+- **Notifications.** Turn on **Settings → General → Tell me when a recording
+  is ready** to get a system notification when a recording finishes or fails
+  while the tab is in the background.
 - **Correct a transcript.** Fix a line's text in place, give a line or a whole
   turn to another speaker, delete a line, and merge two speakers into one.
   The transcript as it was first written is kept, so you can put one line back

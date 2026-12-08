@@ -175,8 +175,25 @@
             <div class="drop-slot__pick">
               <input type="file" x-ref="picker" multiple hidden :accept="accept" :aria-label="$t('home.drop.choose')" @change="onPick($event)">
               <button type="button" class="plate-btn" :disabled="locked" @click="openPicker()" x-text="$t('home.drop.choose')"></button>
+              <button type="button" class="plate-btn plate-btn--ghost" x-show="canRecord && recState !== 'recording'" :disabled="locked || recState === 'asking'"
+                      @click="startRecording()">
+                <span x-icon="'mic'"></span><span x-text="recState === 'asking' ? $t('rec.asking') : $t('rec.start')"></span>
+              </button>
               <p class="drop-slot__hint" x-text="locked ? $t('home.drop.locked') : $t('home.drop.hint')"></p>
             </div>
+
+            <div class="rec" x-show="recState === 'recording'" x-cloak role="group" :aria-label="$t('rec.group')">
+              <span class="rec__lamp" aria-hidden="true"></span>
+              <span class="rec__label" x-text="$t('rec.on')"></span>
+              <span class="rec__clock tabular" role="timer" aria-live="off" x-text="recClock()"></span>
+              <button type="button" class="plate-btn" @click="stopRecording()">
+                <span x-icon="'square'"></span><span x-text="$t('rec.stop')"></span>
+              </button>
+              <button type="button" class="btn rec__cancel" @click="cancelRecording()" x-text="$t('rec.cancel')"></button>
+            </div>
+            <p class="note note--error" x-show="recState === 'error'" x-cloak role="alert">
+              <span class="note__icon" x-icon="'alert-triangle'"></span><span x-text="recError"></span>
+            </p>
 
             <form class="link" x-show="links" x-cloak @submit.prevent="addLink()">
               <label class="sr-only" for="link-url" x-text="$t('home.link.label')"></label>
@@ -971,6 +988,30 @@
           <span class="field__label" id="set-lang" x-text="$t('home.opt.language')"></span>
           <div x-segmented="{ labelledby: 'set-lang', options: $segOptions('language'), value: defaultLanguage, onChange: (v) => setDefaults('defaults', { default_language: v }) }"></div>
         </div>
+      </section>
+
+      <!-- Notify when a recording is ready: kept in this browser -->
+      <section class="dset" id="set-notify" aria-labelledby="h-notify">
+        <div class="dset__head">
+          <h3 class="dset__title" id="h-notify" x-text="$t('set.notify.title')"></h3>
+          <p class="fstate" :class="'is-' + sec.notify.state" role="status" aria-live="polite">
+            <span x-icon="stateIcon('notify')" x-show="sec.notify.state !== 'idle'"></span>
+            <span x-text="stateText('notify')"></span>
+          </p>
+        </div>
+        <div class="choices">
+          <label class="choice" :class="{ 'is-on': notify === 'on' }">
+            <input type="checkbox" :checked="notify === 'on'" :disabled="notify === 'unsupported' || notify === 'blocked'"
+                   @change="toggleNotify($event.target.checked)">
+            <span class="choice__text">
+              <span class="choice__name" x-text="$t('set.notify.toggle')"></span>
+              <span class="choice__desc" x-text="$t('set.notify.toggle.desc')"></span>
+            </span>
+          </label>
+        </div>
+        <p class="dnote" x-show="notify === 'blocked' || notify === 'unsupported'" x-cloak>
+          <span x-icon="'info'"></span><span x-text="$t('set.notify.' + notify)"></span>
+        </p>
       </section>
 
       <!-- YouTube links: optional, off by default -->

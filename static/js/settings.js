@@ -3,8 +3,9 @@
 // Each section shows its own Saving / Saved / Not saved state; there is no Save button.
 
 import { SPEAKER_CHOICES } from "./segmented.js";
+import { notifyState, setNotify } from "./notify.js";
 
-const SECTIONS = ["engine", "device", "defaults", "links", "speakers", "spkmodel", "interface", "ai", "style", "vocab"];
+const SECTIONS = ["engine", "device", "defaults", "links", "speakers", "spkmodel", "interface", "ai", "style", "vocab", "notify"];
 const NEMO_STEPS = ["nemo_toolkit", "nemotron_model"];
 const SAVED_VISIBLE_MS = 2500;
 const TEXT_DEBOUNCE_MS = 700;
@@ -51,6 +52,7 @@ export function registerSettings(Alpine) {
     summaryStyle: "standard",
     summaryPrompt: "",
     vocabulary: "",         // names and terms, one per line
+    notify: notifyState(),  // on | off | blocked | unsupported (kept in this browser)
 
     // per-section save state: idle | saving | saved | error
     sec: Object.fromEntries(SECTIONS.map((s) => [s, { state: "idle", inflight: 0, failed: {}, timer: null }])),
@@ -117,7 +119,12 @@ export function registerSettings(Alpine) {
     },
 
     // The modal just opened: read the live status again.
-    onOpen() { return this.refreshStatus(); },
+    onOpen() { this.notify = notifyState(); return this.refreshStatus(); },
+
+    async toggleNotify(on) {
+      this.notify = await setNotify(on);
+      this.flash("notify");
+    },
 
     // ---------------------------------------------------------------- status and checks
     refreshStatus() {

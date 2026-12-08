@@ -557,16 +557,19 @@ html.is-booting .view, html.is-booting .masthead__tools { visibility: hidden; }
 /* Once there are recordings the slot gives the screen back to them: one line to act, one line of options. */
 @media (min-width: 901px) {
   .home.has-meetings .drop-slot {
-    display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); align-items: center;
+    /* icon, title, choose, record, then the hint or upload status takes the rest */
+    display: grid; grid-template-columns: auto auto auto auto minmax(0, 1fr); align-items: center;
     gap: var(--sp-3) var(--sp-4); padding: var(--sp-4) var(--sp-5);
   }
   .home.has-meetings .drop-slot__icon { width: 32px; height: 32px; }
   .home.has-meetings .drop-slot__title { font-size: var(--fs-title); white-space: nowrap; }
   .home.has-meetings .drop-slot__pick { display: contents; }
   .home.has-meetings .drop-slot__hint,
-  .home.has-meetings .drop-slot__status { grid-column: 4; grid-row: 1; min-width: 0; max-width: none; }
+  .home.has-meetings .drop-slot__status { grid-column: 5; grid-row: 1; min-width: 0; max-width: none; }
   .home.has-meetings .drop-slot:has(.drop-slot__status:not(.is-idle)) .drop-slot__hint { visibility: hidden; }
   .home.has-meetings .link,
+  .home.has-meetings .rec,
+  .home.has-meetings .drop-slot > .note,
   .home.has-meetings .drop-slot__options { grid-column: 1 / -1; }
 }
 @media (max-width: 900px) {
@@ -626,3 +629,21 @@ a.setup-line__text:hover { text-decoration-style: solid; }
 
 /* A link-looking button, for small inline actions such as removing a saved key. */
 .dlink--btn { padding: 0; margin-left: var(--sp-2); background: none; border: 0; color: var(--action); text-decoration: underline; cursor: pointer; }
+
+/* Record in the browser: an outlined second button on the plate, and a live band while recording. */
+.plate-btn--ghost {
+  display: inline-flex; align-items: center; gap: var(--sp-2);
+  background: transparent; color: var(--on-action); border: 1px solid var(--on-action);
+}
+.plate-btn--ghost:hover:not(:disabled) { opacity: 1; background: color-mix(in srgb, var(--on-action) 16%, transparent); }
+.plate-btn--ghost .icon, .rec .plate-btn .icon { width: 20px; height: 20px; }
+.rec .plate-btn { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.rec { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-4); cursor: auto; }
+.rec__lamp { width: 14px; height: 14px; border-radius: 50%; background: var(--on-air); box-shadow: 0 0 0 3px var(--on-action); }
+.rec__label { font: 700 var(--fs-body)/1 var(--font-slot); letter-spacing: 0.04em; text-transform: uppercase; }
+.rec__clock { font: 700 var(--fs-heading)/1 var(--font-slot); min-width: 5ch; }
+.rec__cancel { background: transparent; color: var(--on-action); border-color: var(--on-action); }
+@media (prefers-reduced-motion: no-preference) {
+  .rec__lamp { animation: rec-pulse 1.2s ease-in-out infinite; }
+  @keyframes rec-pulse { 50% { opacity: 0.35; } }
+}
