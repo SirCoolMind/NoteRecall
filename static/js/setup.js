@@ -43,11 +43,11 @@ export function registerSetup(Alpine) {
         this.noteInstall(s.install);
         this.loaded = true;
         this.error = false;
-        window.dispatchEvent(new CustomEvent("setup-checks", { detail: { checks: s.checks, engine: s.engine, os: s.os } }));
+        Alpine.store("app").publishSetupChecks({ checks: s.checks, engine: s.engine, os: s.os });
       } catch (e) {
         this.error = true;
       }
-      window.dispatchEvent(new CustomEvent("boot-done", { detail: "setup" }));
+      Alpine.store("app").bootReady("setup");
       this.syncPolling();
     },
 

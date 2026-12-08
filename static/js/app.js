@@ -26,14 +26,51 @@ window.fetch = async (...args) => {
 document.addEventListener("alpine:init", () => {
   const Alpine = window.Alpine;
 
-  // boot.js holds the first paint; it is released once the language, the readiness check and the
-  // first list have each settled (loaded or failed), so the page appears once, in its final layout.
+  // Explicit cross-screen app store: replaces ad-hoc window CustomEvents.
   const waiting = new Set(["i18n", "setup", "home"]);
-  window.addEventListener("boot-done", (e) => {
-    waiting.delete(e.detail);
-    if (!waiting.size) document.documentElement.classList.remove("is-booting");
+  Alpine.store("app", {
+    bootReady(what) {
+      waiting.delete(what);
+      if (!waiting.size) document.documentElement.classList.remove("is-booting");
+    },
+
+    settingsOpenN: 0,
+    settingsTab: "general",
+    openSettings(tab) {
+      this.settingsTab = tab;
+      this.settingsOpenN++;
+    },
+    selectSettingsTab(tab) {
+      this.settingsTab = tab;
+      Alpine.store("update")?.onTab?.(tab);
+    },
+
+    setupChecks: null,
+    setupChecksN: 0,
+    publishSetupChecks(detail) {
+      this.setupChecks = detail;
+      this.setupChecksN++;
+    },
+
+    meetingsVersion: 0,
+    notifyMeetingsChanged() { this.meetingsVersion++; },
+
+    linksOn: null,
+    linksVersion: 0,
+    setLinksEnabled(on) { this.linksOn = on; this.linksVersion++; },
+
+    defaults: null,
+    defaultsVersion: 0,
+    setDefaults(d) { this.defaults = d; this.defaultsVersion++; },
+
+    lastTags: null,
+    tagsVersion: 0,
+    notifyTagsChanged(id, tags) { this.lastTags = { id, tags }; this.tagsVersion++; },
+
+    lastTitle: null,
+    titleVersion: 0,
+    notifyTitleChanged(id, title) { this.lastTitle = { id, title }; this.titleVersion++; },
   });
-  const bootDone = (what) => window.dispatchEvent(new CustomEvent("boot-done", { detail: what }));
 
   registerIcons(Alpine);
   registerSegmented(Alpine);
@@ -48,7 +85,7 @@ document.addEventListener("alpine:init", () => {
         this.set(detectLanguage(), false);
         this.ready = true;
       } finally {
-        bootDone("i18n");   // never leave the page hidden behind a failed load
+        Alpine.store("app").bootReady("i18n");   // never leave the page hidden behind a failed load
       }
     },
     set(lang, persist = true) {
@@ -127,7 +164,7 @@ document.addEventListener("alpine:init", () => {
         if (!fromHash) this._before = location.hash;
         this.modalOpen = true;
         if (!this.$refs.modal.open) this.$refs.modal.showModal();
-        window.dispatchEvent(new CustomEvent("settings-open", { detail: { tab: wanted } }));
+        Alpine.store("app").openSettings(wanted);
       }
       this.selectTab(wanted, { focus: false });
       this.$nextTick(() => {
@@ -160,7 +197,7 @@ document.addEventListener("alpine:init", () => {
     selectTab(id, { focus = false } = {}) {
       const next = normaliseTab(id) || "general";
       this.tab = next;
-      window.dispatchEvent(new CustomEvent("settings-tab", { detail: { tab: next } }));
+      Alpine.store("app").selectSettingsTab(next);
       try { sessionStorage.setItem(TAB_KEY, next); } catch (e) { /* storage blocked: the tab is just not remembered */ }
       if (this.modalOpen && location.hash !== "#settings/" + next) {
         history.replaceState(null, "", location.pathname + location.search + "#settings/" + next);

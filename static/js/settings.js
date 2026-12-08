@@ -7,13 +7,19 @@ import { notifyState, setNotify } from "./notify.js";
 
 const SECTIONS = ["engine", "device", "defaults", "links", "speakers", "spkmodel", "interface", "ai", "style", "vocab", "notify", "watch", "voices"];
 const NEMO_STEPS = ["nemo_toolkit", "nemotron_model"];
+const QWEN_STEPS = ["qwen_asr_pkg", "qwen_asr_model"];
+export const QWEN_MODELS = ["Qwen/Qwen3-ASR-1.7B", "Qwen/Qwen3-ASR-0.6B"];
+const ENGINES = ["local", "qwen3", "gemini"];
+const LOCAL_ENGINES = ["local", "qwen3"];
 const SAVED_VISIBLE_MS = 2500;
 const TEXT_DEBOUNCE_MS = 700;
 const WHISPER_MODELS = ["large-v3", "medium"];
 
+// Mirrors installer.needed(): "speakers" (speaker detection) is needed by both local engines.
 export function checkState(check, engine) {
   if (check.ok) return "ok";
-  const needed = check.req === "always" || check.req === engine;
+  const needed = check.req === "always" || check.req === engine
+    || (check.req === "speakers" && LOCAL_ENGINES.includes(engine));
   if (needed) return "missing";
   return check.req === "optional" ? "optional" : "not_needed";
 }
@@ -27,6 +33,7 @@ export function registerSettings(Alpine) {
     engine: "local",
     device: "auto",
     whisperModel: "large-v3",
+    qwenModel: QWEN_MODELS[0],
     geminiModel: "",
     defaultLanguage: "",
     defaultSpeakers: "0",
@@ -77,9 +84,18 @@ export function registerSettings(Alpine) {
     t(key, vars) { return Alpine.store("i18n").t(key, vars); },
 
     async init() {
-      window.addEventListener("setup-checks", (e) => {
-        this.checks = e.detail.checks;
+      this.$watch("$store.app.setupChecksN", () => {
+        const detail = Alpine.store("app").setupChecks;
+        if (!detail) return;
+        this.checks = detail.checks;
         this.checksState = "idle";
+      });
+      if (Alpine.store("app").setupChecks) {
+        this.checks = Alpine.store("app").setupChecks.checks;
+        this.checksState = "idle";
+      }
+      this.$watch("$store.app.settingsOpenN", () => {
+        this.onOpen({ tab: Alpine.store("app").settingsTab });
       });
       await this.loadConfig();
       this.refreshStatus();
@@ -99,7 +115,8 @@ export function registerSettings(Alpine) {
     },
 
     applyConfig(cfg) {
-      this.engine = cfg.engine === "gemini" ? "gemini" : "local";
+      this.engine = ENGINES.includes(cfg.engine) ? cfg.engine : "local";
+      this.qwenModel = QWEN_MODELS.includes(cfg.qwen_asr_model) ? cfg.qwen_asr_model : QWEN_MODELS[0];
       this.device = cfg.device === "cpu" ? "cpu" : "auto";
       this.whisperModel = cfg.whisper_model || "large-v3";
       this.geminiModel = cfg.gemini_model || "";
@@ -196,7 +213,7 @@ export function registerSettings(Alpine) {
         } else {
           const n = (out.restored || []).length;
           this.restoreNote = { kind: "ok", text: this.t(n === 1 ? "set.backup.done.one" : "set.backup.done.other", { n }) };
-          window.dispatchEvent(new CustomEvent("meetings-changed"));
+          Alpine.store("app").notifyMeetingsChanged();
         }
       } catch (err) {
         this.restoreNote = { kind: "bad", text: this.t("set.key.net") };
@@ -469,6 +486,36 @@ export function registerSettings(Alpine) {
       this.diarizer = "nemotron";
       this.send("spkmodel", { diarizer: "nemotron" }).then(() => this.refreshSoon());
     },
+    // ---------------------------------------------------------------- Qwen3-ASR engine (optional)
+    setQwenModel(value) {
+      this.qwenModel = value;
+      this.send("engine", { qwen_asr_model: value }).then(() => this.refreshSoon());
+    },
+    get qwenReady() { return QWEN_STEPS.every((id) => (this.nemoCheck(id) || {}).ok); },
+    get qwenInstalling() {
+      return QWEN_STEPS.some((id) => ["pending", "running"].includes((this.nemoItem(id) || {}).state));
+    },
+    get qwenProgress() {
+      const it = QWEN_STEPS.map((id) => this.nemoItem(id)).find((x) => x && x.state === "running");
+      return it && typeof it.progress === "number" ? Math.round(it.progress * 100) : null;
+    },
+    get qwenStatusText() {
+      const running = QWEN_STEPS.find((id) => (this.nemoItem(id) || {}).state === "running");
+      if (running) {
+        const it = this.nemoItem(running);
+        return this.t("set.qwen.step." + running) + (it.message ? " · " + it.message : "");
+      }
+      if (this.qwenInstalling) return this.t("set.qwen.installing");
+      const bad = QWEN_STEPS.map((id) => this.nemoItem(id)).find((x) => x && x.state === "failed");
+      if (bad) return this.t("set.qwen.failed", { reason: bad.message });
+      return this.t("set.qwen.missing");
+    },
+    installQwen() {
+      const missing = QWEN_STEPS.filter((id) => !(this.nemoCheck(id) || {}).ok);
+      return Alpine.store("setup").start(missing.length ? missing : QWEN_STEPS);
+    },
+    qwenLabel(name) { return this.t("set.qwen.model." + name.split("-").pop().toLowerCase()); },
+
     installNemo() {
       const missing = NEMO_STEPS.filter((id) => !(this.nemoCheck(id) || {}).ok);
       return Alpine.store("setup").start(missing.length ? missing : NEMO_STEPS);
@@ -477,7 +524,7 @@ export function registerSettings(Alpine) {
     // ---------------------------------------------------------------- YouTube links (optional, off by default)
     setLinks(on) {
       this.youtubeLinks = on;
-      window.dispatchEvent(new CustomEvent("settings-links", { detail: { on } }));   // Home shows or hides the field at once
+      Alpine.store("app").setLinksEnabled(on);   // Home shows or hides the field at once
       this.send("links", { youtube_links: on }).then(() => this.refreshSoon());
     },
     get ytCheck() { return this.nemoCheck("yt_dlp"); },
@@ -496,9 +543,7 @@ export function registerSettings(Alpine) {
       if ("default_language" in patch) this.defaultLanguage = patch.default_language;
       if ("default_speakers" in patch) this.defaultSpeakers = String(patch.default_speakers);
       // Feed the Home drop slot right away, whether or not the save succeeds.
-      window.dispatchEvent(new CustomEvent("settings-defaults", {
-        detail: { language: this.defaultLanguage, speakers: this.defaultSpeakers },
-      }));
+      Alpine.store("app").setDefaults({ language: this.defaultLanguage, speakers: this.defaultSpeakers });
       this.send(section, patch);
     },
 

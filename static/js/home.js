@@ -186,6 +186,22 @@ export function registerHome(Alpine) {
         if (this.query.trim()) this.searchSaid();   // lines may have been corrected while the meeting was open
       });
       this.$watch("query", () => { this.shown = PAGE_SIZE; this.saveView(); this.searchSaid(); });
+      this.$watch("$store.app.titleVersion", () => {
+        const d = Alpine.store("app").lastTitle;
+        if (d) this.applyTitle(d.id, d.title);
+      });
+      this.$watch("$store.app.defaultsVersion", () => {
+        const d = Alpine.store("app").defaults;
+        if (d) this.applyDefaults(d);
+      });
+      this.$watch("$store.app.linksVersion", () => {
+        this.links = Alpine.store("app").linksOn;
+      });
+      this.$watch("$store.app.tagsVersion", () => {
+        const d = Alpine.store("app").lastTags;
+        if (d) this.onTagsChanged(d);
+      });
+      this.$watch("$store.app.meetingsVersion", () => this.refresh());
       if (this.query) this.searchSaid();
     },
 
@@ -475,7 +491,7 @@ export function registerHome(Alpine) {
       } catch (e) {
         this.offline = true;   // transient: keep what we have and retry
       }
-      window.dispatchEvent(new CustomEvent("boot-done", { detail: "home" }));
+      Alpine.store("app").bootReady("home");
       if (this.offline || this.items.some((m) => m.kind === "queued" || m.kind === "processing")) {
         this._timer = setTimeout(() => this.refresh(), POLL_MS);
       }

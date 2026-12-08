@@ -1,0 +1,650 @@
+      <section class="meeting" x-data="meeting" x-show="$store.route.id" x-cloak
+               @wheel.window.passive="userScrolled($event)" @touchmove.window.passive="userScrolled($event)"
+               @keydown.window="onShortcut($event); onWindowKey($event)" @pointerdown.window="onWindowPointer($event)">
+
+        <div class="meeting__head">
+          <div class="wrap">
+            <template x-if="meta">
+              <div class="mhead">
+                <div class="mhead__top">
+                  <div class="mhead__main">
+                    <template x-if="editing !== meta.id">
+                      <div class="mhead__line">
+                        <h1 class="mhead__title" x-text="meta.title"></h1>
+                        <button type="button" class="row__edit" :data-edit-for="meta.id" @click="startEdit(meta.id, meta.title)"
+                                :aria-label="$t('row.edit', { title: meta.title })" :title="$t('row.edit', { title: meta.title })">
+                          <span x-icon="'pencil'"></span>
+                        </button>
+                      </div>
+                    </template>
+                    <template x-if="editing === meta.id">
+                      <input type="text" class="mhead__input" x-model="draft" maxlength="200"
+                             :aria-label="$t('row.title_label')"
+                             x-init="$nextTick(() => { $el.focus(); $el.select(); })"
+                             @keydown.enter.prevent="commitEdit(meta.id, meta.title, true)"
+                             @keydown.escape.stop.prevent="cancelEdit(meta.id)" @blur="commitEdit(meta.id, meta.title)">
+                    </template>
+                  </div>
+
+                  <!-- The one overflow menu: the rare actions live here. -->
+                  <div class="more" x-show="kind === 'ready' || kind === 'failed'"
+                       @keydown.escape.stop="closeActions(true)" @click.outside="closeActions(false)">
+                    <button type="button" class="more__btn" x-ref="actionsBtn" aria-haspopup="menu" aria-controls="meeting-actions"
+                            :aria-expanded="actionsOpen" :aria-label="$t('action.more')" :title="$t('action.more')"
+                            @click="toggleActions()">
+                      <span x-icon="'more-horizontal'"></span>
+                    </button>
+                    <div class="menu" id="meeting-actions" role="menu" x-ref="actionsMenu" :aria-label="$t('action.more')"
+                         x-show="actionsOpen" x-cloak @keydown="onActionsKey($event)">
+                      <button type="button" class="menu__item" role="menuitem" tabindex="-1" @click="askRetranscribe()">
+                        <span x-icon="'refresh-cw'"></span><span x-text="$t('action.retranscribe')"></span>
+                      </button>
+                      <button type="button" class="menu__item" role="menuitem" tabindex="-1" x-show="canRework" @click="openRedetect()">
+                        <span x-icon="'users'"></span><span x-text="$t('action.rediarize')"></span>
+                      </button>
+                      <button type="button" class="menu__item" role="menuitem" tabindex="-1" x-show="canRework" :disabled="summaryBusy"
+                              @click="resummarize()">
+                        <span x-icon="'rotate-ccw'"></span><span x-text="$t('action.resummarize')"></span>
+                      </button>
+                      <button type="button" class="menu__item" role="menuitem" tabindex="-1" x-show="corrected" @click="openDiscard()">
+                        <span x-icon="'undo-2'"></span><span x-text="$t('action.discard')"></span>
+                      </button>
+                      <a class="menu__item" role="menuitem" tabindex="-1" :href="'/api/meetings/' + id + '/backup'" download @click="closeActions(false)">
+                        <span x-icon="'archive'"></span><span x-text="$t('action.backup')"></span>
+                      </a>
+                      <button type="button" class="menu__item" role="menuitem" tabindex="-1" x-show="kind === 'ready'" @click="openKeys()">
+                        <span x-icon="'keyboard'"></span><span x-text="$t('action.keys')"></span>
+                      </button>
+                      <button type="button" class="menu__item menu__item--danger" role="menuitem" tabindex="-1" @click="openDelete()">
+                        <span x-icon="'trash-2'"></span><span x-text="$t('action.delete')"></span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p class="mhead__meta" x-text="metaLine"></p>
+                <div class="mtags" x-show="meta && (kind === 'ready' || kind === 'failed')" role="group" :aria-label="$t('tags.label')">
+                  <span class="mtags__icon" x-icon="'tag'"></span>
+                  <ul class="tags">
+                    <template x-for="t in meetingTags()" :key="t">
+                      <li class="tag tag--edit"><span x-text="t"></span><button type="button" class="tag__x" @click="removeTag(t)"
+                          :aria-label="$t('tags.remove', { tag: t })" :title="$t('tags.remove', { tag: t })"><span x-icon="'x'"></span></button></li>
+                    </template>
+                  </ul>
+                  <input type="text" class="mtags__input" x-ref="tagInput" x-model="tagDraft" maxlength="200" autocomplete="off"
+                         list="tag-suggestions" :aria-label="$t('tags.add')" :placeholder="meetingTags().length ? $t('tags.add_more') : $t('tags.add')"
+                         x-show="meetingTags().length < 12" @keydown="onTagKey($event)" @blur="tagDraft.trim() && addTag()">
+                  <datalist id="tag-suggestions">
+                    <template x-for="s in $store.tags.all" :key="s"><option :value="s"></option></template>
+                  </datalist>
+                  <p class="mtags__error" role="alert" x-show="tagError" x-text="tagError"></p>
+                </div>
+                <p class="mnote mnote--error" role="alert" x-show="actionError" x-text="actionError"></p>
+                <div class="dnote" x-show="voiceNote" x-cloak role="note">
+                  <span class="dnote__icon" x-icon="'users'"></span>
+                  <p class="dnote__text" x-text="voiceNote"></p>
+                </div>
+                <div class="dnote" x-show="suspectSpeakers" x-cloak>
+                  <span class="dnote__icon" x-icon="'alert-triangle'"></span>
+                  <p class="dnote__text" x-text="$t('diar.warning', { n: speakerCount })"></p>
+                  <button type="button" class="btn dnote__btn" @click="openRedetect()">
+                    <span x-icon="'users'"></span><span x-text="$t('diar.action')"></span>
+                  </button>
+                </div>
+                <div class="dnote dnote--top" x-show="fellBack" x-cloak role="note" :aria-label="$t('fb.title')">
+                  <span class="dnote__icon" x-icon="'info'"></span>
+                  <div class="dnote__text">
+                    <p class="fb__lead" x-text="$t('fb.lead')"></p>
+                    <p class="fb__why" x-text="fallbackReason"></p>
+                    <p class="fb__detail" x-show="fallbackDetail" x-text="fallbackDetail"></p>
+                  </div>
+                  <button type="button" class="btn dnote__btn" @click="openRedetect()">
+                    <span x-icon="'users'"></span><span x-text="$t('fb.retry')"></span>
+                  </button>
+                </div>
+              </div>
+            </template>
+
+            <p class="mnote" x-show="state === 'loading'" x-text="$t('meeting.loading')"></p>
+            <p class="mnote" x-show="state === 'offline'" x-text="$t('schedule.offline')"></p>
+            <p class="mnote" x-show="state === 'missing'" x-text="$t('meeting.missing')"></p>
+
+            <div class="mwait" x-show="state === 'waiting'" x-cloak>
+              <p class="mwait__line">
+                <span class="pill" :class="'pill--' + kind">
+                  <span x-show="kind === 'failed'" x-icon="'alert-triangle'"></span>
+                  <span x-text="$t('status.' + kind)"></span>
+                </span>
+                <span class="mwait__stage" x-show="kind === 'processing'" x-text="stageName()"></span>
+              </p>
+              <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" x-show="kind === 'processing'"
+                   :aria-valuenow="meta ? meta.progress || 0 : 0" :aria-label="stageName()">
+                <div class="bar__fill" :style="{ width: (meta ? meta.progress || 0 : 0) + '%' }"></div>
+              </div>
+              <p class="mwait__text" x-show="kind !== 'failed' && !liveLines.length" x-text="$t('meeting.wait.' + kind)"></p>
+              <p class="mwait__text" x-show="kind === 'processing' && liveLines.length" x-text="$t('live.note')"></p>
+              <div class="row__fail mwait__fail" x-show="kind === 'failed'">
+                <p class="row__error" x-text="errorText()"></p>
+                <button type="button" class="btn" @click="retry()">
+                  <span x-icon="'refresh-cw'"></span><span x-text="$t('row.retry')"></span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Read while it works: the lines transcribed so far. Speakers come at the end. -->
+            <template x-if="state === 'waiting' && kind === 'processing' && liveLines.length">
+              <section class="live" aria-labelledby="live-title">
+                <h2 class="live__title" id="live-title">
+                  <span x-text="$t('live.title')"></span>
+                  <span class="live__count tabular" x-text="$t(liveLines.length === 1 ? 'live.count.one' : 'live.count.other', { n: liveLines.length })"></span>
+                </h2>
+                <ol class="live__lines">
+                  <template x-for="(l, i) in liveLines" :key="i">
+                    <li class="live__line">
+                      <span class="live__time tabular" x-text="fmt(l.start)"></span>
+                      <span class="live__text" x-text="l.text"></span>
+                    </li>
+                  </template>
+                </ol>
+              </section>
+            </template>
+          </div>
+        </div>
+
+        <template x-if="state === 'ready'">
+          <div class="meeting__body">
+            <div class="ribbon" x-ref="ribbon">
+              <div class="wrap ribbon__inner">
+                <audio x-ref="audio" preload="metadata"></audio>
+
+                <button type="button" class="ribbon__play" @click="toggle()"
+                        :aria-label="playing ? $t('ribbon.pause') : $t('ribbon.play')" :title="playing ? $t('ribbon.pause') : $t('ribbon.play')">
+                  <span x-icon="playing ? 'pause' : 'play'"></span>
+                </button>
+                <button type="button" class="ribbon__aux" @click="skip(-5)"
+                        :aria-label="$t('ribbon.back')" :title="$t('ribbon.back')">
+                  <span x-icon="'rotate-ccw'"></span>
+                </button>
+                <button type="button" class="ribbon__aux ribbon__speed tabular" :class="{ 'is-set': speed !== 1 }" @click="nextSpeed()"
+                        :aria-label="$t('ribbon.speed', { speed: speedText })" :title="$t('ribbon.speed.title')"
+                        x-text="speedText"></button>
+
+                <p class="ribbon__clock tabular">
+                  <span x-text="fmt(now)"></span><span class="ribbon__of"> / </span><span x-text="fmt(total)"></span>
+                </p>
+
+                <div class="spk" @keydown.escape.stop="closeSpeakers(true)" @click.outside="closeSpeakers(false)">
+                  <button type="button" class="spk__btn" x-ref="speakersBtn" aria-haspopup="dialog" aria-controls="speakers-pop"
+                          :aria-expanded="speakersOpen" @click="toggleSpeakers()">
+                    <span x-icon="'users'"></span>
+                    <span x-text="$t('ribbon.speakers', { n: speakerCount })"></span>
+                  </button>
+                  <div class="spk__pop" id="speakers-pop" role="dialog" x-ref="speakersPop" x-show="speakersOpen" x-cloak
+                       :aria-label="$t('speakers.title')" @focusout="onSpeakersFocusOut($event)">
+                    <div class="spk__find" x-show="showSpeakerFilter">
+                      <span x-icon="'search'"></span>
+                      <input type="search" class="spk__filter" x-model="speakerFilter" autocomplete="off"
+                             :aria-label="$t('speakers.filter')" :placeholder="$t('speakers.filter')">
+                    </div>
+                    <div class="spk__mode" x-show="popMerge !== null" x-cloak role="group" :aria-label="$t('merge.title')">
+                      <p class="spk__modetext" x-show="mergeInto === null" x-text="popMerge !== null ? $t('merge.pick', { name: speakerName(popMerge) }) : ''"></p>
+                      <p class="spk__modetext" x-show="mergeInto !== null" x-text="mergeInto !== null ? $t(linesOf(popMerge) === 1 ? 'merge.confirm.one' : 'merge.confirm.other', { from: speakerName(popMerge), into: speakerName(mergeInto), n: linesOf(popMerge) }) : ''"></p>
+                      <div class="spk__modeacts">
+                        <button type="button" class="btn btn--key spk__go" x-show="mergeInto !== null" :disabled="busy" @click="confirmMerge()">
+                          <span x-icon="'merge'"></span><span x-text="$t('merge.go')"></span>
+                        </button>
+                        <button type="button" class="btn spk__cancel" @click="cancelMerge()" x-text="$t('dialog.cancel')"></button>
+                      </div>
+                    </div>
+                    <ul class="spk__list">
+                      <template x-for="r in speakerRows" :key="r.speaker">
+                        <li class="spk__row" :class="{ 'is-source': popMerge === r.speaker, 'is-target': mergeInto === r.speaker }">
+                          <template x-if="popRename !== r.speaker">
+                            <button type="button" class="spk__jump" @click="onSpeakerRow(r.speaker)" :disabled="popMerge !== null && (popMerge === r.speaker || r.speaker < 0)"
+                                    :aria-label="popMerge === null ? null : $t('merge.into', { name: r.name })"
+                                    :title="popMerge === null ? $t('ribbon.chip_title', { speaker: r.name }) : $t('merge.into', { name: r.name })">
+                              <span class="spk__swatch" :style="{ background: r.color }"></span>
+                              <span class="spk__name" :style="{ color: r.color }" x-text="r.name"></span>
+                              <span class="spk__meta tabular" x-text="r.meta"></span>
+                            </button>
+                          </template>
+                          <template x-if="popRename === r.speaker">
+                            <input type="text" class="spk__input" x-model="popDraft" maxlength="60" list="known-names" autocomplete="off"
+                                   :aria-label="$t('rename.input', { name: r.name })"
+                                   @keydown.enter.prevent="commitPopRename(r.speaker, true)"
+                                   @keydown.escape.stop.prevent="cancelPopRename(r.speaker)" @blur="commitPopRename(r.speaker)">
+                          </template>
+                          <button type="button" class="spk__edit" :data-rename-spk="r.speaker" x-show="r.speaker >= 0 && popMerge === null"
+                                  :aria-label="$t('rename.label', { name: r.name })" :title="$t('rename.label', { name: r.name })"
+                                  @mousedown.prevent @click="startPopRename(r.speaker)">
+                            <span x-icon="'pencil'"></span>
+                          </button>
+                          <button type="button" class="spk__edit" :data-merge-spk="r.speaker" x-show="r.speaker >= 0 && popMerge === null && speakerCount > 1"
+                                  :aria-label="$t('merge.label', { name: r.name })" :title="$t('merge.label', { name: r.name })"
+                                  @click="startMerge(r.speaker)">
+                            <span x-icon="'merge'"></span>
+                          </button>
+                        </li>
+                      </template>
+                    </ul>
+                    <p class="spk__none" x-show="!speakerRows.length" x-text="$t('speakers.none')"></p>
+                  </div>
+                </div>
+
+                <div class="track" x-ref="track" tabindex="0" role="slider" :aria-label="$t('ribbon.slider')"
+                     aria-valuemin="0" :aria-valuemax="Math.floor(total)" :aria-valuenow="now" :aria-valuetext="valueText"
+                     @click="onTrackClick($event)" @keydown="onTrackKey($event)">
+                  <div class="track__plot" x-ref="plot">
+                    <template x-for="t in ticks" :key="t.t">
+                      <span class="tick" :class="{ 'is-first': t.t === 0 }" :style="{ left: t.left + '%' }">
+                        <span class="tick__label tabular" x-text="t.label"></span>
+                      </span>
+                    </template>
+                    <template x-for="(l, n) in lanes" :key="l.speaker">
+                      <div class="lane" :style="laneStyle(n)" :title="laneTitle(l)">
+                        <template x-for="(b, k) in l.blocks" :key="k">
+                          <span class="block" :style="blockStyle(l, b)"></span>
+                        </template>
+                      </div>
+                    </template>
+                    <div class="playhead" x-ref="playhead"><span class="playhead__lamp"></span></div>
+                  </div>
+                </div>
+
+                <div class="split" @keydown.escape.stop="closeMenu(true)" @click.outside="closeMenu(false)">
+                  <a class="split__main" :href="exportHref" :download="format === 'pdf' ? null : ''"
+                     :target="format === 'pdf' ? '_blank' : null" :rel="format === 'pdf' ? 'noopener' : null">
+                    <span x-icon="format === 'pdf' ? 'printer' : 'download'"></span><span x-text="format === 'pdf' ? $t('dl.button_pdf') : $t('dl.button', { fmt: format })"></span>
+                  </a>
+                  <button type="button" class="split__more" x-ref="menuBtn" aria-haspopup="menu" :aria-expanded="menuOpen"
+                          :aria-label="$t('dl.formats')" :title="$t('dl.formats')" @click="toggleMenu()">
+                    <span x-icon="'chevron-down'"></span>
+                  </button>
+                  <div class="menu" role="menu" x-ref="menu" :aria-label="$t('dl.formats')" x-show="menuOpen" x-cloak
+                       @keydown="onMenuKey($event)">
+                    <template x-for="f in formats" :key="f">
+                      <button type="button" class="menu__item" role="menuitemradio" :aria-checked="f === format"
+                              :tabindex="f === format ? 0 : -1" @click="chooseFormat(f)">
+                        <span class="menu__check" :class="{ 'is-off': f !== format }" x-icon="'check'"></span>
+                        <span x-text="$t('dl.format.' + f)"></span>
+                      </button>
+                    </template>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="wrap transcript">
+              <p class="mnote" role="alert" x-show="audioError" x-text="$t('meeting.audio_error')"></p>
+
+              <div class="tools">
+                <div class="tabs" role="tablist" :aria-label="$t('tabs.label')" @keydown="onTabKey($event)">
+                  <button type="button" class="tab" role="tab" id="tab-transcript" aria-controls="panel-transcript"
+                          :aria-selected="tab === 'transcript'" :tabindex="tab === 'transcript' ? 0 : -1"
+                          @click="selectTab('transcript')" x-text="$t('tab.transcript')"></button>
+                  <button type="button" class="tab" role="tab" id="tab-summary" aria-controls="panel-summary"
+                          :aria-selected="tab === 'summary'" :tabindex="tab === 'summary' ? 0 : -1"
+                          @click="selectTab('summary')" x-text="$t('tab.summary')"></button>
+                  <button type="button" class="tab" role="tab" id="tab-ask" aria-controls="panel-ask"
+                          x-show="kind === 'ready'"
+                          :aria-selected="tab === 'ask'" :tabindex="tab === 'ask' ? 0 : -1"
+                          @click="selectTab('ask')" x-text="$t('tab.ask')"></button>
+                  <button type="button" class="tab" role="tab" id="tab-compare" aria-controls="panel-compare"
+                          x-show="kind === 'ready' && hasDraft()" x-cloak
+                          :aria-selected="tab === 'compare'" :tabindex="tab === 'compare' ? 0 : -1"
+                          @click="selectTab('compare')" x-text="$t('tab.compare')"></button>
+                </div>
+
+                <div class="find" role="search" x-show="tab === 'transcript' && segments.length">
+                  <label class="find__box">
+                    <span x-icon="'search'"></span>
+                    <input type="search" class="find__input" x-ref="find" x-model.debounce.120ms="query" autocomplete="off" spellcheck="false"
+                           :placeholder="$t('find.placeholder')" :aria-label="$t('find.label')" @keydown="onFindKey($event)">
+                    <button type="button" class="find__btn" x-show="query" @click="clearSearch()"
+                            :aria-label="$t('find.clear')" :title="$t('find.clear')"><span x-icon="'x'"></span></button>
+                  </label>
+                  <template x-if="query.trim()">
+                    <div class="find__steps">
+                      <span class="find__count tabular" role="status" x-text="countText"></span>
+                      <button type="button" class="find__btn find__btn--edge" :disabled="!matchTotal" @click="stepMatch(-1)"
+                              :aria-label="$t('find.prev')" :title="$t('find.prev')"><span x-icon="'chevron-up'"></span></button>
+                      <button type="button" class="find__btn find__btn--edge" :disabled="!matchTotal" @click="stepMatch(1)"
+                              :aria-label="$t('find.next')" :title="$t('find.next')"><span x-icon="'chevron-down'"></span></button>
+                    </div>
+                  </template>
+                </div>
+              </div>
+
+              <div id="panel-transcript" role="tabpanel" aria-labelledby="tab-transcript" x-show="tab === 'transcript'">
+                <p class="mnote" x-show="!segments.length" x-text="$t('transcript.empty')"></p>
+                <datalist id="known-names">
+                  <template x-for="n in knownNames" :key="n"><option :value="n"></option></template>
+                </datalist>
+                <ol class="lines" x-show="segments.length" :style="{ '--edited-label': JSON.stringify($t('line.edited')) }">
+                  <template x-for="(seg, i) in segments" :key="i">
+                    <li class="line" :class="{ 'is-now': i === activeIdx, 'is-run': startsRun(i), 'is-edited': seg.orig !== undefined, 'is-open': menuLine === i || editLine === i }" :data-line="i"
+                        :aria-current="i === activeIdx ? 'true' : null" @click="onLineClick(i)">
+                      <button type="button" class="line__time tabular" @click.stop="onLineClick(i)"
+                              :aria-label="$t('transcript.seek', { time: fmt(seg.start) })" x-text="fmt(seg.start)"></button>
+                      <span class="line__who" :style="{ color: speakerColor(seg.speaker) }">
+                        <template x-if="startsRun(i) && seg.speaker >= 0 && renamingLine !== i">
+                          <button type="button" class="who" data-rename @click.stop="startRename(i)"
+                                  :aria-label="$t('rename.label', { name: speakerName(seg.speaker) })"
+                                  :title="$t('rename.label', { name: speakerName(seg.speaker) })" x-text="speakerName(seg.speaker)"></button>
+                        </template>
+                        <template x-if="renamingLine === i">
+                          <input type="text" class="who__input" x-model="nameDraft" maxlength="60" list="known-names" autocomplete="off"
+                                 :aria-label="$t('rename.input', { name: speakerName(seg.speaker) })"
+                                 x-init="$nextTick(() => { $el.focus(); $el.select(); })" @click.stop
+                                 @keydown.enter.prevent="commitRename(i, true)"
+                                 @keydown.escape.stop.prevent="cancelRename(i)" @blur="commitRename(i)">
+                        </template>
+                        <span class="who who--plain" x-show="startsRun(i) && seg.speaker < 0" x-text="speakerName(seg.speaker)"></span>
+                        <span class="sr-only" x-show="!startsRun(i)" x-text="speakerName(seg.speaker)"></span>
+                      </span>
+                      <span class="line__text">
+                        <template x-if="editLine !== i && !matchLines[i]"><span x-text="seg.text"></span></template>
+                        <template x-if="editLine !== i && matchLines[i]">
+                          <span><template x-for="(p, k) in matchLines[i]" :key="k"><span :class="p.n < 0 ? null : 'hit' + (p.n === current ? ' is-current' : '')" x-text="p.text"></span></template></span>
+                        </template>
+                        <template x-if="editLine === i">
+                          <span class="ledit" @click.stop>
+                            <textarea class="ledit__box" x-model="textDraft" rows="1" maxlength="2000" spellcheck="false"
+                                      :aria-label="$t('line.edit.label', { time: fmt(seg.start) })"
+                                      x-init="$nextTick(() => { growBox($el); $el.focus(); })" @input="growBox($el)"
+                                      @keydown.enter.prevent="saveText(i)" @keydown.escape.stop.prevent="cancelText(i)"
+                                      @keydown.ctrl.space.prevent="toggle()"></textarea>
+                            <span class="ledit__row">
+                              <button type="button" class="btn btn--key" :disabled="busy" @click="saveText(i)" x-text="$t('line.save')"></button>
+                              <button type="button" class="btn" @click="cancelText(i)" x-text="$t('dialog.cancel')"></button>
+                              <button type="button" class="btn" @click="replayLine(i)">
+                                <span x-icon="'play'"></span><span x-text="$t('line.replay')"></span>
+                              </button>
+                              <span class="ledit__hint" x-text="$t('line.edit.hint')"></span>
+                            </span>
+                          </span>
+                        </template>
+                      </span>
+                      <span class="line__tools" @click.stop>
+                        <button type="button" class="line__edit" :data-edit-line="i"
+                                :aria-label="$t('line.edit') + ' · ' + fmt(seg.start)" :title="$t('line.edit')"
+                                @click="editText(i)"></button>
+                        <button type="button" class="line__more" aria-haspopup="menu" :aria-expanded="menuLine === i" :data-more="i"
+                                :aria-label="$t('line.more', { time: fmt(seg.start) })" :title="$t('line.more.title')"
+                                @click="toggleLineMenu(i)"></button>
+                        <template x-if="menuLine === i">
+                          <div class="menu line__menu" role="menu" :aria-label="$t('line.more', { time: fmt(seg.start) })"
+                               x-init="$nextTick(() => openedLineMenu($el))"
+                               @keydown="onLineMenuKey($event, i)" @click.outside="closeLineMenu(false)">
+                            <button type="button" class="menu__item" role="menuitem" tabindex="-1" @click="editText(i)">
+                              <span x-icon="'pencil'"></span><span x-text="$t('line.edit')"></span>
+                            </button>
+                            <button type="button" class="menu__item" role="menuitem" tabindex="-1" x-show="seg.orig !== undefined" @click="restoreLine(i)">
+                              <span x-icon="'undo-2'"></span>
+                              <span class="menu__two"><span x-text="$t('line.restore')"></span><span class="menu__sub" x-text="seg.orig"></span></span>
+                            </button>
+                            <button type="button" class="menu__item menu__item--danger" role="menuitem" tabindex="-1" @click="deleteLine(i)">
+                              <span x-icon="'trash-2'"></span><span x-text="delArmed ? $t('line.delete.sure') : $t('line.delete')"></span>
+                            </button>
+                            <div class="menu__group" role="group" :aria-label="$t('line.speaker')">
+                              <p class="menu__label" x-text="$t('line.speaker')"></p>
+                              <label class="menu__opt" x-show="turnLength(i) > 1">
+                                <input type="checkbox" x-model="wholeTurn">
+                                <span x-text="$t('line.whole_turn', { n: turnLength(i) })"></span>
+                              </label>
+                              <template x-for="r in menuSpeakers" :key="r.speaker">
+                                <button type="button" class="menu__item" role="menuitemradio" tabindex="-1" :aria-checked="r.speaker === seg.speaker"
+                                        :disabled="busy" @click="moveLine(i, r.speaker)">
+                                  <span class="menu__check" :class="{ 'is-off': r.speaker !== seg.speaker }" x-icon="'check'"></span>
+                                  <span class="spk__swatch" :style="{ background: r.color }"></span>
+                                  <span class="menu__name" x-text="r.name"></span>
+                                </button>
+                              </template>
+                              <button type="button" class="menu__item" role="menuitem" tabindex="-1" :disabled="busy" @click="moveLine(i, 'new')">
+                                <span class="menu__check is-off" x-icon="'check'"></span>
+                                <span class="spk__swatch spk__swatch--new"></span>
+                                <span class="menu__name" x-text="$t('line.speaker.new')"></span>
+                              </button>
+                            </div>
+                          </div>
+                        </template>
+                      </span>
+                    </li>
+                  </template>
+                </ol>
+              </div>
+
+              <div id="panel-summary" class="summary" role="tabpanel" aria-labelledby="tab-summary" x-show="tab === 'summary'" x-cloak>
+                <div class="sstyle" x-show="kind === 'ready' && !summaryBusy">
+                  <label class="sstyle__label" for="summary-style" x-text="$t('summary.style')"></label>
+                  <span class="select">
+                    <select id="summary-style" class="select__el" x-model="summaryStyle">
+                      <option value="" x-text="$t('summary.style.current')"></option>
+                      <template x-for="name in ['standard', 'minutes', 'brief', 'actions', 'custom']" :key="name">
+                        <option :value="name" x-text="$t('set.style.' + name)"></option>
+                      </template>
+                    </select>
+                    <span class="select__chevron" x-icon="'chevron-down'"></span>
+                  </span>
+                  <button type="button" class="btn" :disabled="!summaryStyle" @click="resummarize(summaryStyle)">
+                    <span x-icon="'rotate-ccw'"></span><span x-text="$t('summary.style.rewrite')"></span>
+                  </button>
+                </div>
+                <div class="dnote summary__note" :class="{ 'dnote--plain': summaryNote && summaryNote.kind === 'ok' }"
+                     x-show="!summaryBusy && summaryNote" x-cloak :role="summaryNote && summaryNote.kind === 'error' ? 'alert' : 'status'">
+                  <span class="dnote__icon" x-icon="summaryNote && summaryNote.kind === 'error' ? 'alert-triangle' : 'check'"></span>
+                  <p class="dnote__text" x-text="summaryNote ? summaryNote.text : ''"></p>
+                  <button type="button" class="btn dnote__btn" @click="summaryNote = null" x-text="$t('rec.live.close')"></button>
+                </div>
+                <div class="summary__busy" x-show="summaryBusy" role="status">
+                  <p class="summary__busyline">
+                    <span class="pill pill--processing"><span x-text="$t('status.processing')"></span></span>
+                    <span class="mwait__stage" x-text="$t('stage.summarizing')"></span>
+                  </p>
+                  <div class="bar"><div class="bar__fill" style="width: 100%"></div></div>
+                  <p class="mnote summary__hint" x-text="$t('summary.busy_hint')"></p>
+                </div>
+                <div class="dnote summary__stale" x-show="!summaryBusy && meta && meta.summary_stale && summaryBlocks.length" x-cloak>
+                  <span class="dnote__icon" x-icon="'info'"></span>
+                  <p class="dnote__text" x-text="$t('summary.stale')"></p>
+                  <button type="button" class="btn dnote__btn" @click="resummarize()">
+                    <span x-icon="'rotate-ccw'"></span><span x-text="$t('action.resummarize')"></span>
+                  </button>
+                </div>
+                <p class="mnote" x-show="!summaryBusy && !summaryBlocks.length" x-text="$t('summary.empty')"></p>
+                <div class="summary__body" x-show="!summaryBusy && summaryBlocks.length">
+                  <template x-for="(b, n) in summaryBlocks" :key="n">
+                    <div class="sblock">
+                      <template x-if="b.type === 'h'">
+                        <h2 class="sblock__h"><template x-for="(r, k) in b.inline" :key="k"><span><template x-if="r.href"><a class="sinline is-link" :href="r.href" target="_blank" rel="noopener noreferrer" x-text="r.text"></a></template><template x-if="r.code && !r.href"><code class="sinline is-code" x-text="r.text"></code></template><template x-if="!r.href && !r.code"><span class="sinline" :class="{ 'is-b': r.bold, 'is-i': r.italic }" x-text="r.text"></span></template></span></template></h2>
+                      </template>
+                      <template x-if="b.type === 'p'">
+                        <p class="sblock__p"><template x-for="(r, k) in b.inline" :key="k"><span><template x-if="r.href"><a class="sinline is-link" :href="r.href" target="_blank" rel="noopener noreferrer" x-text="r.text"></a></template><template x-if="r.code && !r.href"><code class="sinline is-code" x-text="r.text"></code></template><template x-if="!r.href && !r.code"><span class="sinline" :class="{ 'is-b': r.bold, 'is-i': r.italic }" x-text="r.text"></span></template></span></template></p>
+                      </template>
+                      <template x-if="b.type === 'quote'">
+                        <blockquote class="sblock__quote"><template x-for="(r, k) in b.inline" :key="k"><span><template x-if="r.href"><a class="sinline is-link" :href="r.href" target="_blank" rel="noopener noreferrer" x-text="r.text"></a></template><template x-if="r.code && !r.href"><code class="sinline is-code" x-text="r.text"></code></template><template x-if="!r.href && !r.code"><span class="sinline" :class="{ 'is-b': r.bold, 'is-i': r.italic }" x-text="r.text"></span></template></span></template></blockquote>
+                      </template>
+                      <template x-if="b.type === 'ul' || b.type === 'ol'">
+                        <ul class="sblock__list" :class="{ 'is-ol': b.type === 'ol' }">
+                          <template x-for="(item, j) in b.items" :key="j">
+                            <li><template x-for="(r, k) in item.inline" :key="k"><span><template x-if="r.href"><a class="sinline is-link" :href="r.href" target="_blank" rel="noopener noreferrer" x-text="r.text"></a></template><template x-if="r.code && !r.href"><code class="sinline is-code" x-text="r.text"></code></template><template x-if="!r.href && !r.code"><span class="sinline" :class="{ 'is-b': r.bold, 'is-i': r.italic }" x-text="r.text"></span></template></span></template></li>
+                          </template>
+                        </ul>
+                      </template>
+                      <template x-if="b.type === 'talk'">
+                        <ul class="talk" :aria-label="$t('summary.talk')">
+                          <template x-for="(r, j) in talkRows(b)" :key="j">
+                            <li class="talk__row">
+                              <span class="talk__name" :style="{ color: r.color }" x-text="r.name"></span>
+                              <span class="talk__track" aria-hidden="true"><span class="talk__fill" :style="{ width: r.percent + '%', background: r.color }"></span></span>
+                              <span class="talk__pct tabular" x-text="r.percent + '%'"></span>
+                              <span class="talk__min tabular" x-text="r.minutes"></span>
+                            </li>
+                          </template>
+                        </ul>
+                      </template>
+                    </div>
+                  </template>
+                </div>
+              </div>
+              <div id="panel-compare" class="cmp" role="tabpanel" aria-labelledby="tab-compare" x-show="tab === 'compare'" x-cloak>
+                <p class="mnote" x-show="cmpState === 'loading'" role="status" x-text="$t('cmp.loading')"></p>
+                <p class="mnote mnote--error" x-show="cmpState === 'error'" role="alert">
+                  <span x-text="$t('cmp.failed')"></span>
+                  <button type="button" class="btn" @click="loadCompare()" x-text="$t('set.retry')"></button>
+                </p>
+                <template x-if="cmpState === 'ready' && cmp">
+                  <div>
+                    <div class="cmp__head">
+                      <p class="cmp__headline" x-text="cmpHeadline()"></p>
+                      <p class="dhint" x-text="cmpDetail()"></p>
+                      <p class="dhint" x-text="$t('cmp.explain')"></p>
+                      <p class="dnote dnote--plain" x-show="!cmp.complete"><span class="dnote__icon" x-icon="'info'"></span><span class="dnote__text" x-text="$t('cmp.incomplete')"></span></p>
+                      <p class="dnote dnote--plain" x-show="cmp.error"><span class="dnote__icon" x-icon="'info'"></span><span class="dnote__text" x-text="$t('cmp.draft_failed')"></span></p>
+                      <p class="dnote dnote--plain" x-show="cmp.corrected"><span class="dnote__icon" x-icon="'info'"></span><span class="dnote__text" x-text="$t('cmp.corrected')"></span></p>
+                      <label class="cmp__only">
+                        <input type="checkbox" x-model="cmpOnlyDiff">
+                        <span x-text="$t('cmp.only_diff')"></span>
+                      </label>
+                    </div>
+                    <div class="cmp__table" role="table" :aria-label="$t('tab.compare')">
+                      <div class="cmp__row cmp__row--head" role="row">
+                        <span role="columnheader" x-text="$t('cmp.col.time')"></span>
+                        <span role="columnheader" x-text="$t('cmp.col.live')"></span>
+                        <span role="columnheader" x-text="$t('cmp.col.final')"></span>
+                      </div>
+                      <template x-for="(row, n) in cmpRows()" :key="n">
+                        <div class="cmp__row" :class="{ 'is-same': !row.differs }" role="row">
+                          <span role="cell">
+                            <button type="button" class="cmp__time tabular" @click="cmpPlay(row)" :aria-label="$t('cmp.play', { time: fmt(row.start) })" x-text="fmt(row.start)"></button>
+                          </span>
+                          <span role="cell" class="cmp__text"><template x-for="(tok, k) in row.live" :key="k"><span :class="{ 'cmp__w': true, 'is-diff': tok.d }" x-text="tok.w + ' '"></span></template><span class="cmp__none" x-show="!row.live.length" x-text="$t('cmp.nothing')"></span></span>
+                          <span role="cell" class="cmp__text">
+                            <span class="cmp__who" x-show="cmpWho(row)" :style="{ color: speakerColor(row.speaker) }" x-text="cmpWho(row)"></span>
+                            <template x-for="(tok, k) in row.final" :key="k"><span :class="{ 'cmp__w': true, 'is-diff': tok.d }" x-text="tok.w + ' '"></span></template><span class="cmp__none" x-show="!row.final.length" x-text="$t('cmp.nothing')"></span>
+                          </span>
+                        </div>
+                      </template>
+                      <p class="mnote" x-show="!cmpRows().length" x-text="$t('cmp.no_diff')"></p>
+                    </div>
+                  </div>
+                </template>
+              </div>
+              <div id="panel-ask" class="ask" role="tabpanel" aria-labelledby="tab-ask" x-show="tab === 'ask'" x-cloak>
+                <div class="dnote" x-show="askModel === null" x-cloak>
+                  <span class="dnote__icon" x-icon="'info'"></span>
+                  <p class="dnote__text"><span x-text="$t('ask.no_model')"></span> <a class="dlink" href="#settings/summary" x-text="$t('ask.setup_link')"></a></p>
+                </div>
+                <p class="mnote ask__intro" x-show="askModel && !askTurns.length" x-text="$t('ask.intro')"></p>
+                <ol class="ask__turns" aria-live="polite">
+                  <template x-for="(turn, n) in askTurns" :key="n">
+                    <li class="ask__turn">
+                      <p class="ask__q" x-text="turn.q"></p>
+                      <div class="ask__a" x-show="turn.lines.length">
+                        <template x-for="(line, k) in turn.lines" :key="k">
+                          <p class="ask__line" :class="{ 'is-bullet': line.bullet }"><template x-for="(part, m) in line.parts" :key="m"><span><template x-if="part.runs"><span><template x-for="(r, q) in part.runs" :key="q"><span class="sinline" :class="{ 'is-b': r.bold, 'is-i': r.italic, 'is-code': r.code }" x-text="r.text"></span></template></span></template><template x-if="!part.runs"><button type="button" class="ask__cite tabular" @click="playCite(part.cite)" :aria-label="$t('ask.cite', { time: part.label })" x-text="part.label"></button></template></span></template></p>
+                        </template>
+                      </div>
+                      <p class="ask__pending" x-show="!turn.lines.length && !turn.error" role="status">
+                        <span class="pill pill--processing"><span x-text="$t('ask.thinking')"></span></span>
+                      </p>
+                      <p class="mnote ask__error" x-show="turn.error" role="alert" x-text="turn.error"></p>
+                    </li>
+                  </template>
+                </ol>
+                <form class="ask__form" @submit.prevent="sendAsk()" x-show="askModel !== null">
+                  <label class="sr-only" for="ask-input" x-text="$t('ask.label')"></label>
+                  <textarea id="ask-input" class="input ask__input" rows="2" x-ref="askInput" x-model="askQuestion" maxlength="1000"
+                            :placeholder="$t('ask.placeholder')" @keydown="onAskKey($event)"></textarea>
+                  <div class="ask__bar">
+                    <p class="dhint ask__model" x-text="askModelText()"></p>
+                    <button type="submit" class="btn btn--solid" :disabled="askBusy || !askQuestion.trim()" x-text="$t('ask.send')"></button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <dialog class="dialog" x-ref="redoDialog" aria-labelledby="redo-title" @close="afterDialog()">
+          <form method="dialog" class="dialog__form" @submit.prevent="confirmRedetect()">
+            <h2 class="dialog__title" id="redo-title" x-text="$t('redo.title')"></h2>
+            <p class="dialog__text" x-text="$t('redo.body')"></p>
+            <p class="dialog__text dialog__warn" x-show="hasCorrections" x-text="$t('redo.corrected')"></p>
+            <div class="field">
+              <span class="field__label" id="redo-count" x-text="$t('redo.count')"></span>
+              <div x-segmented="{ labelledby: 'redo-count', options: $segOptions('speakers'), value: redoCount, onChange: (v) => redoCount = v }"></div>
+            </div>
+            <div class="dialog__actions">
+              <button type="button" class="btn" @click="$refs.redoDialog.close()" x-text="$t('dialog.cancel')"></button>
+              <button type="submit" class="btn btn--solid"><span x-icon="'users'"></span><span x-text="$t('redo.go')"></span></button>
+            </div>
+          </form>
+        </dialog>
+
+        <dialog class="dialog" x-ref="retxDialog" aria-labelledby="retx-title" aria-describedby="retx-body" @close="afterDialog()">
+          <div class="dialog__form">
+            <h2 class="dialog__title" id="retx-title" x-text="$t('retx.title')"></h2>
+            <p class="dialog__text" id="retx-body" x-text="$t('retx.body')"></p>
+            <p class="dialog__text dialog__warn" x-text="$t('retx.warn')"></p>
+            <div class="dialog__actions">
+              <button type="button" class="btn" autofocus @click="$refs.retxDialog.close()" x-text="$t('dialog.cancel')"></button>
+              <button type="button" class="btn btn--danger" @click="$refs.retxDialog.close(); retranscribe()">
+                <span x-icon="'refresh-cw'"></span><span x-text="$t('action.retranscribe')"></span>
+              </button>
+            </div>
+          </div>
+        </dialog>
+
+        <dialog class="dialog" x-ref="keysDialog" aria-labelledby="keys-title" @close="afterDialog()">
+          <div class="dialog__form">
+            <h2 class="dialog__title" id="keys-title" x-text="$t('keys.title')"></h2>
+            <p class="dialog__text" x-text="$t('keys.intro')"></p>
+            <dl class="keys">
+              <div class="keys__row"><dt><kbd>Space</kbd> <kbd>K</kbd></dt><dd x-text="$t('keys.toggle')"></dd></div>
+              <div class="keys__row"><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd x-text="$t('keys.seek')"></dd></div>
+              <div class="keys__row"><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd x-text="$t('keys.speed')"></dd></div>
+              <div class="keys__row"><dt><kbd>/</kbd></dt><dd x-text="$t('keys.find')"></dd></div>
+              <div class="keys__row"><dt><kbd>Enter</kbd></dt><dd x-text="$t('keys.next')"></dd></div>
+              <div class="keys__row"><dt><kbd>Alt</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd x-text="$t('keys.turn')"></dd></div>
+              <div class="keys__row"><dt><kbd>?</kbd></dt><dd x-text="$t('keys.help')"></dd></div>
+            </dl>
+            <div class="dialog__actions">
+              <button type="button" class="btn" autofocus @click="$refs.keysDialog.close()" x-text="$t('keys.close')"></button>
+            </div>
+          </div>
+        </dialog>
+
+        <dialog class="dialog" x-ref="discardDialog" aria-labelledby="discard-title" aria-describedby="discard-body" @close="afterDialog()">
+          <div class="dialog__form">
+            <h2 class="dialog__title" id="discard-title" x-text="$t('discard.title')"></h2>
+            <p class="dialog__text" id="discard-body" x-text="$t('discard.body')"></p>
+            <div class="dialog__actions">
+              <button type="button" class="btn" autofocus @click="$refs.discardDialog.close()" x-text="$t('dialog.cancel')"></button>
+              <button type="button" class="btn btn--danger" :disabled="busy" @click="confirmDiscard()">
+                <span x-icon="'undo-2'"></span><span x-text="$t('discard.go')"></span>
+              </button>
+            </div>
+          </div>
+        </dialog>
+
+        <dialog class="dialog" x-ref="delDialog" aria-labelledby="del-title" aria-describedby="del-body" @close="afterDialog()">
+          <div class="dialog__form">
+            <h2 class="dialog__title" id="del-title" x-text="$t('del.title')"></h2>
+            <div id="del-body">
+              <p class="dialog__text" x-text="$t('del.body', { title: meta ? meta.title : '' })"></p>
+              <ul class="dialog__list">
+                <li x-text="$t('del.audio')"></li>
+                <li x-text="$t('del.transcript')"></li>
+                <li x-text="$t('del.summary')"></li>
+              </ul>
+              <p class="dialog__text dialog__warn" x-text="$t('del.warn')"></p>
+            </div>
+            <div class="dialog__actions">
+              <button type="button" class="btn" autofocus @click="$refs.delDialog.close()" x-text="$t('dialog.cancel')"></button>
+              <button type="button" class="btn btn--danger" :disabled="busy" @click="confirmDelete()">
+                <span x-icon="'trash-2'"></span><span x-text="$t('del.go')"></span>
+              </button>
+            </div>
+          </div>
+        </dialog>
+      </section>

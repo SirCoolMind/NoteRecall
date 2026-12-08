@@ -1,0 +1,25 @@
+        <div data-mount="setup-panel" x-data="{ s: $store.setup }">
+        <section class="setup" x-show="s.blocked" x-cloak aria-labelledby="setup-title">
+          <div class="setup__head">
+            <div class="setup__intro">
+              <h2 class="setup__title" id="setup-title" x-text="$t('setup.title')"></h2>
+              <p class="setup__lead" x-text="(s.canInstall || s.running) ? $t('setup.lead') : $t('setup.lead.manual')"></p>
+              <p class="setup__count tabular" x-text="s.countText"></p>
+            </div>
+            <div class="setup__act">
+              <button type="button" class="plate-btn" x-show="s.canInstall || s.running" :disabled="s.running" :aria-busy="s.running"
+                      @click="s.start()" x-text="s.running ? $t('setup.all.busy') : $t('setup.all')"></button>
+              <button type="button" class="plate-btn" x-show="!(s.canInstall || s.running)" @click="s.refresh()" x-text="$t('setup.recheck')"></button>
+            </div>
+          </div>
+          <p class="setup__err" x-show="s.startError" x-cloak role="alert">
+            <span x-icon="'alert-triangle'"></span><span x-text="$t('setup.error.start')"></span>
+          </p>
+          <ul class="setup__list">
+            <template x-for="r in s.missing" :key="r.id">
+<!-- @include setup-row.html scope=home heading=h3 -->
+            </template>
+          </ul>
+        </section>
+        <div class="sr-only" role="status" aria-live="polite" x-text="s.announcement"></div>
+      </div>

@@ -77,14 +77,15 @@ export function registerUpdates(Alpine) {
         this.justUpdated = sessionStorage.getItem(UPDATED_KEY) || "";
         sessionStorage.removeItem(UPDATED_KEY);
       } catch (e) { /* storage blocked */ }
-      window.addEventListener("settings-tab", (e) => {
-        if (e.detail.tab === "updates" && this.phase === "idle") this.loadVersion();
-      });
       await this.loadVersion();
       const kept = storedResult();
       if (kept && kept.available && isNewer(kept.latest, this.version)) this.result = kept;
       await this.resumeIfRunning();
       if (this.phase === "idle" && Date.now() - lastChecked() > AUTO_CHECK_MS) this.check({ quiet: true });
+    },
+
+    onTab(tab) {
+      if (tab === "updates" && this.phase === "idle") this.loadVersion();
     },
 
     // ---------------------------------------------------------------- data

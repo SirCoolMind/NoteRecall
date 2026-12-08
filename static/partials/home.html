@@ -1,0 +1,249 @@
+        <section class="home" :class="{ 'has-meetings': items.length }" x-data="home" x-show="!$store.route.id" aria-labelledby="drop-title"
+                 @dragenter.window="onWindowDrag($event)" @dragover.window.prevent="onWindowDrag($event)" @dragleave.window="onWindowDragLeave($event)" @drop.window.prevent="onWindowDrop($event)"
+                 @keydown.window="onHomeKey($event)">
+          <!-- A recording dragged over the window on any screen: the whole window takes it. -->
+          <template x-teleport="body">
+            <div class="dropveil" x-show="dragging" x-cloak aria-hidden="true">
+              <div class="dropveil__box"><span x-icon="'upload'"></span><span x-text="$t('home.drop.title')"></span></div>
+            </div>
+          </template>
+          <div class="drop-slot" :class="{ 'is-over': dragging, 'is-busy': uploading, 'is-locked': locked }" role="group" aria-labelledby="drop-title" :aria-disabled="locked"
+               @click="onSlotClick($event)">
+            <span class="drop-slot__icon" x-icon="'upload'"></span>
+            <h1 id="drop-title" class="drop-slot__title" x-text="$t('home.drop.title')"></h1>
+
+            <div class="drop-slot__pick">
+              <input type="file" x-ref="picker" multiple hidden :accept="accept" :aria-label="$t('home.drop.choose')" @change="onPick($event)">
+              <button type="button" class="plate-btn" :disabled="locked" @click="openPicker()" x-text="$t('home.drop.choose')"></button>
+              <button type="button" class="plate-btn plate-btn--ghost" x-show="canRecord && recState !== 'recording' && recState !== 'finishing'" :disabled="locked || recState === 'asking'"
+                      @click="startRecording()">
+                <span x-icon="'mic'"></span><span x-text="recState === 'asking' ? $t('rec.asking') : $t('rec.start')"></span>
+              </button>
+              <p class="drop-slot__hint" x-text="locked ? $t('home.drop.locked') : $t('home.drop.hint')"></p>
+            </div>
+
+            <div class="rec" x-show="recState === 'recording' || recState === 'finishing'" x-cloak role="group" :aria-label="$t('rec.group')">
+              <span class="rec__lamp" :class="{ 'is-off': recState === 'finishing' }" aria-hidden="true"></span>
+              <span class="rec__label" x-text="recState === 'finishing' ? $t('rec.finishing') : $t('rec.on')"></span>
+              <span class="rec__clock tabular" role="timer" aria-live="off" x-text="recClock()"></span>
+              <button type="button" class="plate-btn" @click="stopRecording()" :disabled="recState === 'finishing'">
+                <span x-icon="'square'"></span><span x-text="$t('rec.stop')"></span>
+              </button>
+              <button type="button" class="btn rec__cancel" @click="cancelRecording()" x-text="$t('rec.cancel')"></button>
+            </div>
+            <p class="note note--error" x-show="recState === 'error'" x-cloak role="alert">
+              <span class="note__icon" x-icon="'alert-triangle'"></span><span x-text="recError"></span>
+            </p>
+
+            <form class="link" x-show="links" x-cloak @submit.prevent="addLink()">
+              <label class="sr-only" for="link-url" x-text="$t('home.link.label')"></label>
+              <input id="link-url" class="link__input" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="500"
+                     x-model="linkUrl" :placeholder="$t('home.link.placeholder')" :disabled="locked || linkBusy">
+              <button type="submit" class="link__btn" :disabled="locked || linkBusy || !linkUrl.trim()"
+                      x-text="linkBusy ? $t('home.link.adding') : $t('home.link.add')"></button>
+            </form>
+
+            <div class="drop-slot__options">
+              <div class="opt">
+                <span class="opt__name" id="opt-language" x-text="$t('home.opt.language')"></span>
+                <div x-segmented="{ labelledby: 'opt-language', options: $segOptions('language'), value: language, onChange: (v) => language = v, disabled: locked || recState === 'recording' || recState === 'finishing' }"></div>
+              </div>
+              <div class="opt">
+                <span class="opt__name" id="opt-speakers" x-text="$t('home.opt.speakers')"></span>
+                <div x-segmented="{ labelledby: 'opt-speakers', options: $segOptions('speakers'), value: speakers, onChange: (v) => speakers = v, disabled: locked || recState === 'recording' || recState === 'finishing' }"></div>
+              </div>
+            </div>
+
+            <div class="drop-slot__status" :class="{ 'is-idle': !uploading && !uploadNote }">
+              <div class="upload" x-show="uploading" x-cloak>
+                <p class="upload__line">
+                  <span class="upload__name" x-text="uploading ? $t('home.upload.uploading', { name: uploading.name }) : ''"></span>
+                  <span class="upload__pct tabular" x-text="uploading ? uploading.percent + '%' : ''"></span>
+                </p>
+                <div class="bar bar--plate" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                     :aria-valuenow="uploading ? uploading.percent : 0" :aria-label="$t('home.upload.progress')">
+                  <div class="bar__fill" :style="{ width: (uploading ? uploading.percent : 0) + '%' }"></div>
+                </div>
+                <p class="upload__more" x-show="pending.length" x-text="$t('home.upload.more', { n: pending.length })"></p>
+              </div>
+              <p class="note" :class="uploadNote ? 'note--' + uploadNote.kind : ''" x-show="uploadNote && !uploading" x-cloak>
+                <span class="note__icon" x-icon="uploadNote && uploadNote.kind === 'error' ? 'alert-triangle' : 'check'"></span>
+                <span x-text="uploadNote ? uploadNote.text : ''"></span>
+              </p>
+            </div>
+          </div>
+          <div class="sr-only" role="status" aria-live="polite" x-text="announcement"></div>
+
+          <!-- Record while transcribing: the draft as it is written, then a pointer to the comparison. -->
+          <section class="livebox" x-show="showDraft()" x-cloak aria-labelledby="live-title">
+            <div class="livebox__head">
+              <h2 class="livebox__title" id="live-title" x-text="$t('rec.live.title')"></h2>
+              <span class="pill pill--processing" x-show="recState === 'recording'"><span x-text="$t('rec.live.listening')"></span></span>
+              <button type="button" class="btn livebox__close" x-show="liveDone" @click="closeDraft()" x-text="$t('rec.live.close')"></button>
+            </div>
+            <p class="dhint dhint--top" x-show="!liveDone" x-text="$t('rec.live.hint')"></p>
+            <p class="note note--ok livebox__done" x-show="liveDone" role="status">
+              <span class="note__icon" x-icon="'check'"></span>
+              <span x-text="$t('rec.live.queued')"></span>
+              <a class="dlink" :href="'#/m/' + recId" x-text="$t('rec.live.open')"></a>
+            </p>
+            <p class="dnote" x-show="liveError" role="alert"><span class="dnote__icon" x-icon="'alert-triangle'"></span><span class="dnote__text" x-text="liveError"></span></p>
+            <p class="dnote" x-show="liveLost && !liveError" role="status"><span class="dnote__icon" x-icon="'alert-triangle'"></span><span class="dnote__text" x-text="$t('rec.live.lost')"></span></p>
+            <p class="dnote dnote--plain" x-show="liveBehind && !liveError" role="status"><span class="dnote__icon" x-icon="'info'"></span><span class="dnote__text" x-text="$t('rec.live.behind')"></span></p>
+            <ol class="livebox__lines" x-ref="liveLines" role="log" :aria-label="$t('rec.live.title')">
+              <template x-for="(line, n) in liveLines" :key="n">
+                <li class="livebox__line"><span class="livebox__time tabular" x-text="liveTime(line.start)"></span><span x-text="line.text"></span></li>
+              </template>
+              <li class="livebox__wait" x-show="!liveLines.length && !liveError" x-text="$t('rec.live.waiting')"></li>
+            </ol>
+          </section>
+
+          <div data-mount="schedule" x-show="loaded && items.length" x-cloak>
+            <p class="notice" x-show="offline" x-text="$t('schedule.offline')"></p>
+
+            <div class="toolbar" role="search" :aria-label="$t('schedule.toolbar')">
+              <div class="finder">
+                <span class="finder__icon" x-icon="'search'"></span>
+                <input type="search" class="finder__input" x-model.debounce.250ms="query" autocomplete="off" spellcheck="false"
+                       :aria-label="$t('schedule.search')" :placeholder="$t('schedule.search')">
+                <button type="button" class="finder__clear" x-show="query" x-cloak @click="query = ''"
+                        :aria-label="$t('schedule.search.clear')" :title="$t('schedule.search.clear')">
+                  <span x-icon="'x'"></span>
+                </button>
+              </div>
+              <div x-segmented="{ label: $t('schedule.filter.label'), options: statusOptions, value: status, onChange: (v) => setStatus(v) }"></div>
+              <span class="select toolbar__tag" x-show="allTags.length || tag" x-cloak>
+                <span class="toolbar__tag-icon" x-icon="'tag'"></span>
+                <select class="select__el" :aria-label="$t('schedule.tag.label')" :value="tag" @change="setTag($event.target.value)">
+                  <option value="" x-text="$t('schedule.tag.all')"></option>
+                  <template x-for="t in allTags" :key="t.tag">
+                    <option :value="t.tag" :selected="t.tag === tag" x-text="t.tag + ' (' + t.count + ')'"></option>
+                  </template>
+                </select>
+                <span class="select__chevron" x-icon="'chevron-down'"></span>
+              </span>
+              <p class="toolbar__count tabular" role="status" aria-live="polite" x-text="countText"></p>
+            </div>
+
+            <div class="empty" x-show="!groups.length" x-cloak>
+              <p class="empty__text" x-text="$t('schedule.empty')"></p>
+              <button type="button" class="btn" @click="clearFilters()" x-text="$t('schedule.clear')"></button>
+            </div>
+
+            <template x-for="g in groups" :key="g.key">
+              <section class="group" :aria-labelledby="'group-' + g.key">
+                <h2 class="group__title" :id="'group-' + g.key"><span x-text="groupTitle(g)"></span><span class="lamp" x-show="g.key === 'on_now' && g.items.some((m) => m.kind === 'processing')" x-cloak aria-hidden="true"></span></h2>
+                <ol class="rows">
+                  <template x-for="m in g.items" :key="m.id">
+                    <li class="row" :class="['row--' + m.kind, markedId === m.id ? 'is-marked' : '', $store.route.id === m.id ? 'is-active' : '']" :data-row-id="m.id" @click="onRowClick(m, $event)">
+                      <div class="row__main">
+                        <span class="row__time tabular" :class="{ 'is-unknown': !hasLength(m) }"><span class="sr-only" x-text="$t('row.length_label')"></span><template x-for="(p, i) in slotParts(m)" :key="i"><span class="row__len"><span x-text="p.n"></span><span class="row__unit" x-text="p.u"></span></span></template><span x-show="!hasLength(m)" aria-hidden="true">—</span></span>
+
+                        <div class="row__body">
+                          <template x-if="editing !== m.id">
+                            <div class="row__titleline">
+                              <template x-if="m.kind === 'ready'"><a class="row__title row__open" :href="'#/m/' + m.id" :aria-label="$t('row.open', { title: m.title })" x-text="m.title"></a></template>
+                              <template x-if="m.kind !== 'ready'"><span class="row__title" x-text="m.title"></span></template>
+                              <button type="button" class="row__edit" :data-edit-for="m.id" @click.stop="startEdit(m.id, m.title)"
+                                      :aria-label="$t('row.edit', { title: m.title })" :title="$t('row.edit', { title: m.title })">
+                                <span x-icon="'pencil'"></span>
+                              </button>
+                            </div>
+                          </template>
+                          <template x-if="editing === m.id">
+                            <input type="text" class="row__input" x-model="draft" maxlength="200"
+                                   :aria-label="$t('row.title_label')"
+                                   x-init="$nextTick(() => { $el.focus(); $el.select(); })"
+                                   @click.stop @keydown.enter.prevent="commitEdit(m.id, m.title, true)"
+                                   @keydown.escape.stop.prevent="cancelEdit(m.id)" @blur="commitEdit(m.id, m.title)">
+                          </template>
+                          <p class="row__meta"><time :datetime="m.created" x-text="startStamp(m)"></time></p>
+                          <ul class="tags tags--row" x-show="(m.tags || []).length" :aria-label="$t('tags.label')">
+                            <template x-for="t in (m.tags || [])" :key="t">
+                              <li><button type="button" class="tag" :class="{ 'is-on': tag.toLowerCase() === t.toLowerCase() }" @click.stop="setTag(tag.toLowerCase() === t.toLowerCase() ? '' : t)"
+                                          :aria-pressed="tag.toLowerCase() === t.toLowerCase()" :title="$t('tags.filter', { tag: t })" x-text="t"></button></li>
+                            </template>
+                          </ul>
+                        </div>
+
+                        <p class="row__qs" :class="{ 'is-empty': !summaryText(m) }">
+                          <span class="row__qs-label" x-text="$t('row.quick')"></span>
+                          <span class="row__qs-text" x-text="summaryText(m) || $t('row.quick.none')"></span>
+                        </p>
+
+                        <div class="row__status">
+                          <template x-if="m.kind === 'queued'">
+                            <span class="pill pill--queued" x-text="$t('status.queued')"></span>
+                          </template>
+                          <template x-if="m.kind === 'processing'">
+                            <span class="pill pill--processing" x-text="$t('status.processing')"></span>
+                          </template>
+                          <template x-if="m.kind === 'ready'">
+                            <span class="pill pill--ready"><span x-icon="'check'"></span><span x-text="$t('status.ready')"></span></span>
+                          </template>
+                          <template x-if="m.kind === 'ready'">
+                            <a class="row__eye" :href="'#/m/' + m.id" :data-open-for="m.id"
+                               :aria-label="$t('row.open_btn', { title: m.title })" :title="$t('row.open_btn', { title: m.title })">
+                              <span x-icon="'eye'"></span>
+                            </a>
+                          </template>
+                          <template x-if="m.kind === 'failed'">
+                            <span class="pill pill--failed"><span x-icon="'alert-triangle'"></span><span x-text="$t('status.failed')"></span></span>
+                          </template>
+                        </div>
+                      </div>
+
+                      <template x-if="m.kind === 'processing'">
+                        <div class="row__live">
+                          <p class="row__stage">
+                            <span class="row__stagename" x-text="stageName(m)"></span>
+                            <span class="row__eta tabular" x-text="etaText(m)"></span>
+                          </p>
+                          <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                               :aria-valuenow="m.progress" :aria-label="stageName(m)">
+                            <div class="bar__fill" :style="{ width: m.progress + '%' }"></div>
+                          </div>
+                          <a class="row__read" :href="'#/m/' + m.id" :aria-label="$t('row.read_for', { title: m.title })">
+                            <span x-icon="'eye'"></span><span x-text="$t('row.read')"></span>
+                          </a>
+                        </div>
+                      </template>
+
+                      <template x-if="m.kind === 'ready' && saidOf(m)">
+                        <div class="row__said">
+                          <p class="row__qs-label" x-text="$t(saidOf(m).total === 1 ? 'said.label.one' : 'said.label.other', { n: saidOf(m).total, q: saidQuery })"></p>
+                          <ul class="said">
+                            <template x-for="h in saidHits(m)" :key="h.key">
+                              <li>
+                                <a class="said__hit" :href="h.href" :aria-label="$t('said.open', { time: h.time, who: h.who })">
+                                  <span class="said__time tabular" x-text="h.time"></span>
+                                  <span class="said__who" x-text="h.who"></span>
+                                  <span class="said__text"><template x-for="(p, k) in h.parts" :key="k"><span :class="p.hit ? 'hit' : null" x-text="p.text"></span></template></span>
+                                </a>
+                              </li>
+                            </template>
+                          </ul>
+                          <a class="said__more" x-show="saidMore(m) > 0" :href="saidAllHref(m)"
+                             x-text="$t('said.more', { n: saidMore(m) })"></a>
+                        </div>
+                      </template>
+
+                      <template x-if="m.kind === 'failed'">
+                        <div class="row__fail">
+                          <p class="row__error" x-text="errorText(m)"></p>
+                          <button type="button" class="btn" @click="retry(m)" :aria-label="$t('row.retry_for', { title: m.title })">
+                            <span x-icon="'refresh-cw'"></span><span x-text="$t('row.retry')"></span>
+                          </button>
+                        </div>
+                      </template>
+                    </li>
+                  </template>
+                </ol>
+              </section>
+            </template>
+
+            <div class="more-rows" x-show="schedule.left > 0" x-cloak>
+              <button type="button" class="btn btn--wide" @click="showMore()" x-text="$t('schedule.more', { n: schedule.left })"></button>
+            </div>
+          </div>
+        </section>

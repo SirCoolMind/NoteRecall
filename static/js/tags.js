@@ -33,7 +33,7 @@ export function tagEditing() {
         if (!res.ok) throw new Error(String(res.status));
         const meta = await res.json();
         if (this.id === mid && this.meta) this.meta.tags = meta.tags || [];
-        window.dispatchEvent(new CustomEvent("tags-changed", { detail: { id: mid, tags: meta.tags || [] } }));
+        window.Alpine?.store("app")?.notifyTagsChanged(mid, meta.tags || []);
       } catch (e) {
         if (this.id === mid && this.meta) { this.meta.tags = before; this.tagError = this.t("tags.failed"); }
       }

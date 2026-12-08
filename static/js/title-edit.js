@@ -25,7 +25,7 @@ export function titleEditing() {
     // The list and the open meeting can be on screen together: both hear a title change.
     announceTitle(id, title) {
       this.applyTitle(id, title);
-      window.dispatchEvent(new CustomEvent("title-changed", { detail: { id, title } }));
+      window.Alpine?.store("app")?.notifyTitleChanged(id, title);
     },
     cancelEdit(id) {
       this.editing = null;

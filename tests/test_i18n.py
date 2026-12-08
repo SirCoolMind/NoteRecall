@@ -23,7 +23,7 @@ def test_no_string_is_empty_and_placeholders_match():
 
 
 def test_every_key_named_in_the_page_exists():
-    sources = [STATIC / "index.html", *sorted((STATIC / "js").glob("*.js"))]
+    sources = [*sorted((STATIC / "partials").glob("*.html")), *sorted((STATIC / "js").glob("*.js"))]
     # $t('key') in templates, t("key") / this.t('key') in modules; keys built at run time are skipped
     named = re.compile(r"""\bt\(\s*(['"])([a-z0-9_]+(?:\.[a-z0-9_]+)+)\1""")
     missing = sorted({m.group(2) for src in sources if "vendor" not in src.name

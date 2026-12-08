@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>NoteRecall</title>
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/meeting.css">
+  <link rel="stylesheet" href="/static/css/setup.css">
+  <link rel="stylesheet" href="/static/css/updates.css">
+  <link rel="stylesheet" href="/static/css/designs/meja.tokens.css">
+  <link rel="stylesheet" href="/static/css/designs/meja.css">
+  <link rel="stylesheet" href="/static/css/designs/minit.tokens.css">
+  <link rel="stylesheet" href="/static/css/designs/minit.css">
+  <script src="/static/js/boot.js"></script>
+  <!-- Document order matters: app.js registers on alpine:init, then Alpine starts. -->
+  <script type="module" src="/static/js/app.js"></script>
+  <script defer src="/static/vendor/alpine.min.js"></script>
+</head>
+<body x-data="shell" x-cloak :data-view="$store.route.id ? 'meeting' : 'home'">
+  <a class="skip-link" href="#view" x-text="$t('app.skip')"></a>
+
+  <div class="shell">
+    <header class="masthead">
+      <div class="masthead__inner">
+        <div class="masthead__lead">
+          <a class="wordmark" href="/" x-text="$t('app.name')"></a>
+          <a class="masthead__back" href="#/" x-show="$store.route.id" x-cloak :title="$t('meeting.back')">
+            <span x-icon="'chevron-left'"></span><span x-text="$t('meeting.back')"></span>
+          </a>
+        </div>
+
+        <div class="masthead__tools">
+          <a class="upd-chip" href="#settings/updates" x-show="$store.update.available" x-cloak
+             :aria-label="$t('upd.chip.aria', { version: $store.update.latest })" :title="$t('upd.chip.aria', { version: $store.update.latest })">
+            <span x-icon="'download'"></span><span class="upd-chip__text" x-text="$t('upd.chip')"></span>
+          </a>
+          <a class="upd-chip eng-chip" href="#settings/transcription" x-show="$store.setup.ready" x-cloak
+             :class="{ 'is-cloud': $store.setup.engine === 'gemini' }"
+             :aria-label="$t('engine.chip.aria', { engine: $store.setup.engineText })" :title="$t('engine.chip.aria', { engine: $store.setup.engineText })">
+            <span x-icon="$store.setup.engine === 'gemini' ? 'cloud' : 'cpu'"></span><span class="upd-chip__text" x-text="$store.setup.engineShort"></span>
+          </a>
+          <div class="seg" role="group" :aria-label="$t('lang.group')">
+            <button type="button" class="seg__btn" lang="ms"
+                    :aria-pressed="$store.i18n.lang === 'ms'" :aria-label="$t('lang.ms')" :title="$t('lang.ms')"
+                    @click="$store.i18n.set('ms')" x-text="$t('lang.ms.short')"></button>
+            <button type="button" class="seg__btn" lang="en"
+                    :aria-pressed="$store.i18n.lang === 'en'" :aria-label="$t('lang.en')" :title="$t('lang.en')"
+                    @click="$store.i18n.set('en')" x-text="$t('lang.en.short')"></button>
+          </div>
+
+          <button type="button" class="icon-btn"
+                  :aria-label="$store.theme.effective === 'dark' ? $t('theme.to_light') : $t('theme.to_dark')"
+                  :title="$store.theme.effective === 'dark' ? $t('theme.to_light') : $t('theme.to_dark')"
+                  @click="$store.theme.toggle()">
+            <span x-icon="$store.theme.effective === 'dark' ? 'sun' : 'moon'"></span>
+          </button>
+
+          <button type="button" class="icon-btn" x-ref="gear"
+                  aria-haspopup="dialog" aria-controls="settings-modal" :aria-expanded="modalOpen"
+                  :aria-label="$t('settings.open')" :title="$t('settings.open')"
+                  @click="openModal()">
+            <span x-icon="'settings'"></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="view" class="view" tabindex="-1">
+      <div class="page" x-show="!$store.route.id">
+<!-- @include setup-blocked.html -->
+
+<!-- @include home.html -->
+      </div>
+
+<!-- @include meeting.html -->
+    </main>
+  </div>
+
+<!-- @include settings.html -->
+</body>
+</html>

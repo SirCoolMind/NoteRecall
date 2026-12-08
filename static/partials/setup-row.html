@@ -1,0 +1,62 @@
+              <li class="srow" :class="'srow--' + s.kind(r)">
+                <div class="srow__main">
+                  <div class="srow__text">
+                    <span class="srow__name" x-text="r.name"></span>
+                    <span class="srow__why" x-text="$t('setup.why.' + r.id)"></span>
+                  </div>
+                  <div class="srow__state">
+                    <span class="pill" :class="'pill--' + ({ pending: 'queued', running: 'processing', done: 'ready', failed: 'failed' }[s.kind(r)] || 'idle')">
+                      <span x-icon="s.kind(r) === 'done' ? 'check' : 'alert-triangle'" x-show="s.kind(r) === 'done' || s.kind(r) === 'failed'"></span>
+                      <span x-text="$t('setup.state.' + s.kind(r))"></span>
+                    </span>
+                    <button type="button" class="btn" x-show="s.kind(r) === 'failed'" x-cloak
+                            :aria-label="$t('setup.retry.aria', { name: r.name })" @click="s.retry(r.id)">
+                      <span x-icon="'rotate-ccw'"></span><span x-text="$t('setup.retry')"></span>
+                    </button>
+                  </div>
+                </div>
+            
+                <div class="srow__prog" x-show="s.kind(r) === 'running'" x-cloak>
+                  <div class="bar" :class="{ 'bar--wait': s.progressPct(r) === null }" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+                       :aria-valuenow="s.progressPct(r)" :aria-label="$t('setup.progress', { name: r.name })">
+                    <div class="bar__fill" :style="{ width: (s.progressPct(r) === null ? 100 : s.progressPct(r)) + '%' }"></div>
+                  </div>
+                  <span class="srow__meta tabular" x-text="(s.progressPct(r) === null ? '' : s.progressPct(r) + '% ') + s.detailText(r)"></span>
+                </div>
+            
+                <p class="srow__error" x-show="s.kind(r) === 'failed'" x-cloak>
+                  <span x-icon="'alert-triangle'"></span><span x-text="s.detailText(r)"></span>
+                </p>
+            
+                <div class="srow__more">
+                  <button type="button" class="btn btn--text" :aria-expanded="!!s.expanded['{{scope}}:' + r.id]" :aria-controls="'steps-{{scope}}-' + r.id" @click="s.toggle('{{scope}}:' + r.id)">
+                    <span x-text="$t('setup.steps.show')"></span><span x-icon="s.expanded['{{scope}}:' + r.id] ? 'chevron-up' : 'chevron-down'"></span>
+                  </button>
+                </div>
+                <div class="srow__steps" :id="'steps-{{scope}}-' + r.id" x-show="s.expanded['{{scope}}:' + r.id]" x-cloak>
+                  <{{heading}} class="srow__os" x-text="$t('setup.steps.title', { os: $t('setup.os.' + s.os) })"></{{heading}}>
+                  <p class="srow__none" x-show="!r.steps.length" x-text="$t('setup.steps.none')"></p>
+                  <div class="srow__where" x-show="r.steps.some((st) => st.cmd)">
+                    <p x-text="$t('setup.steps.where.' + s.os)"></p>
+                    <div class="step__cmd" x-show="s.cdCmd()">
+                      <code class="step__code" x-text="s.cdCmd()"></code>
+                      <button type="button" class="btn step__copy" :aria-label="$t('setup.copy.cd')" @click="s.copy(r.id, 'cd', s.cdCmd())">
+                        <span x-text="s.copied === r.id + ':cd' ? $t('setup.copied') : $t('setup.copy')"></span>
+                      </button>
+                    </div>
+                  </div>
+                  <ol class="steps">
+                    <template x-for="(st, i) in r.steps" :key="i">
+                      <li class="step">
+                        <span class="step__do" x-text="s.stepText(r, i, st)"></span>
+                        <div class="step__cmd" x-show="st.cmd">
+                          <code class="step__code" x-text="st.cmd"></code>
+                          <button type="button" class="btn step__copy" :aria-label="$t('setup.copy.aria', { n: i + 1 })" @click="s.copy(r.id, i, st.cmd)">
+                            <span x-text="s.copied === r.id + ':' + i ? $t('setup.copied') : $t('setup.copy')"></span>
+                          </button>
+                        </div>
+                      </li>
+                    </template>
+                  </ol>
+                </div>
+              </li>
