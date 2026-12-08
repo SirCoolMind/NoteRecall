@@ -623,3 +623,6 @@ a.setup-line__text:hover { text-decoration-style: solid; }
   .choices--inline .choice__name { white-space: nowrap; }
   .choices--pair { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* A link-looking button, for small inline actions such as removing a saved key. */
+.dlink--btn { padding: 0; margin-left: var(--sp-2); background: none; border: 0; color: var(--action); text-decoration: underline; cursor: pointer; }

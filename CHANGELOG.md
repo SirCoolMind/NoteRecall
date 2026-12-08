@@ -7,6 +7,20 @@ What changed in each version of NoteRecall, newest first. To update, open
 
 Not in a numbered version yet.
 
+- **Your own AI model.** In **Settings → Summary → Your AI model**, give a
+  base URL, a model name and (if needed) an API key for any service that
+  speaks the OpenAI chat API: OpenAI, OpenRouter, Groq, DeepSeek, LM Studio,
+  vLLM, or Ollama's `/v1`. It is off until you turn it on. When it is on, it
+  writes summaries and answers questions, before Ollama. If the address is not
+  on your computer or local network, Settings says plainly that the meeting's
+  text is sent there. The audio never is.
+- **Summary styles.** Standard, formal minutes (minit mesyuarat), brief,
+  action items only, or your own instructions. Pick the default in Settings,
+  or rewrite one meeting in another style from its Summary tab.
+- **Ask the meeting.** A new Ask tab answers questions about a transcript,
+  like "What was decided about the budget?". Each answer shows the times it
+  comes from, and clicking one plays that moment. It needs an AI model (your
+  own, or Ollama).
 - **Correct a transcript.** Fix a line's text in place, give a line or a whole
   turn to another speaker, delete a line, and merge two speakers into one.
   The transcript as it was first written is kept, so you can put one line back

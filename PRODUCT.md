@@ -27,7 +27,7 @@ It is built for Malay/English code-switched speech and holds accuracy over conve
 
 ## Capabilities and Constraints
 
-- Upload mp3/wav/m4a/mp4/ogg; transcribe with Whisper `large-v3` (GPU or CPU); diarization with editable speaker names that apply everywhere; force Malay or English per upload, or auto-detect it; set the speaker count, or re-detect speakers afterwards; re-transcribe without re-uploading; search within a transcript; summary tab (key points, topics, speaking-time split; AI summary through Ollama when installed); export `.txt` / `.md` / `.srt`.
+- Upload mp3/wav/m4a/mp4/mkv/ogg; transcribe with Whisper `large-v3` (GPU or CPU); diarization with editable speaker names that apply everywhere; force Malay or English per upload, or auto-detect it; set the speaker count, or re-detect speakers afterwards; re-transcribe without re-uploading; search within a transcript; summary tab (key points, topics, speaking-time split; AI summary in a chosen style through your own OpenAI-compatible model or Ollama); ask the meeting questions with answers linked to the moments they cite; export `.txt` / `.md` / `.srt`.
 - **Local-first and private.** Audio stays on the machine by default. The cloud engine stays opt-in, and the UI must keep saying plainly that it uploads audio to Google.
 - **Works offline.** No CDN fonts, scripts, or other remote assets; everything is served locally.
 - **Bilingual UI (Bahasa Melayu + English).** The interface itself must be available in both languages, not just the transcripts. Built: `static/i18n/en.json` and `ms.json`.

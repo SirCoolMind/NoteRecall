@@ -4,7 +4,7 @@
 
 import { SPEAKER_CHOICES } from "./segmented.js";
 
-const SECTIONS = ["engine", "device", "defaults", "links", "speakers", "spkmodel", "interface"];
+const SECTIONS = ["engine", "device", "defaults", "links", "speakers", "spkmodel", "interface", "ai", "style"];
 const NEMO_STEPS = ["nemo_toolkit", "nemotron_model"];
 const SAVED_VISIBLE_MS = 2500;
 const TEXT_DEBOUNCE_MS = 700;
@@ -37,6 +37,19 @@ export function registerSettings(Alpine) {
     keyTail: "",
     keyDraft: "",
     keyTest: null,          // { state: "testing" | "ok" | "bad" | "info", detail }
+
+    // your own AI model (OpenAI-compatible) and how summaries are written
+    aiEnabled: false,
+    aiUrl: "",
+    aiUrlLocal: false,
+    aiModel: "",
+    hasAiKey: false,
+    aiKeyTail: "",
+    aiKeyDraft: "",
+    aiTest: null,           // { state: "testing" | "ok" | "bad" | "net", detail }
+    aiProvider: null,       // from /api/status: { kind, model, local } or null
+    summaryStyle: "standard",
+    summaryPrompt: "",
 
     // per-section save state: idle | saving | saved | error
     sec: Object.fromEntries(SECTIONS.map((s) => [s, { state: "idle", inflight: 0, failed: {}, timer: null }])),
@@ -83,6 +96,11 @@ export function registerSettings(Alpine) {
       this.defaultSpeakers = this.speakerChoices.includes(n) ? String(n) : "0";
       this.diarizer = cfg.diarizer === "nemotron" ? "nemotron" : "standard";
       this.youtubeLinks = cfg.youtube_links === true;
+      this.aiEnabled = cfg.ai_enabled === true;
+      this.aiUrl = cfg.ai_url || "";
+      this.aiModel = cfg.ai_model || "";
+      this.summaryStyle = cfg.summary_style || "standard";
+      this.summaryPrompt = cfg.summary_prompt || "";
       this.noteKey(cfg);
     },
 
@@ -90,6 +108,10 @@ export function registerSettings(Alpine) {
       this.hasKey = !!cfg.has_key;
       const masked = cfg.gemini_api_key_masked || "";
       this.keyTail = masked.startsWith("…") ? masked : "";
+      this.hasAiKey = !!cfg.has_ai_key;
+      const aiMasked = cfg.ai_api_key_masked || "";
+      this.aiKeyTail = aiMasked.startsWith("…") ? aiMasked : "";
+      this.aiUrlLocal = !!cfg.ai_url_local;
     },
 
     // The modal just opened: read the live status again.
@@ -100,7 +122,7 @@ export function registerSettings(Alpine) {
       clearTimeout(this._statusTimer);
       this.checksState = this.checks ? this.checksState : "loading";
       return Promise.all([
-        fetch("/api/status").then((r) => (r.ok ? r.json() : Promise.reject(r))).then((s) => { this.runtime = s.device || ""; }).catch(() => {}),
+        fetch("/api/status").then((r) => (r.ok ? r.json() : Promise.reject(r))).then((s) => { this.runtime = s.device || ""; this.aiProvider = s.ai_provider || null; }).catch(() => {}),
         // The shared setup store owns /api/setup; it announces fresh checks with a "setup-checks" event.
         Alpine.store("setup").refresh().then(() => {
           if (Alpine.store("setup").error && !this.checks) this.checksState = "error";
@@ -132,6 +154,7 @@ export function registerSettings(Alpine) {
     },
     // Which summary writer runs now: a local Ollama model when one is found, else the built-in extractive one.
     get summaryProvider() {
+      if (this.aiProvider && this.aiProvider.kind === "custom") return "custom";
       const c = (this.checks || []).find((x) => x.id === "ollama");
       return c && c.ok ? "ollama" : "builtin";
     },
@@ -235,6 +258,43 @@ export function registerSettings(Alpine) {
     get keyTestIcon() {
       const r = this.keyTest;
       return r && r.state === "ok" ? "check" : r && r.state === "testing" ? "loader" : "alert-triangle";
+    },
+
+    // ---------------------------------------------------------------- your own AI model
+    setAi(patch) {
+      if ("ai_enabled" in patch) this.aiEnabled = patch.ai_enabled;
+      this.aiTest = null;
+      this.send("ai", patch).then(() => this.refreshSoon());
+    },
+    async saveAiKey() {
+      const key = this.aiKeyDraft.trim();
+      if (!key) return;
+      const ok = await this.send("ai", { ai_api_key: key });
+      if (ok && this.aiKeyDraft.trim() === key) this.aiKeyDraft = "";   // never keep the key on screen
+      if (ok) { this.aiTest = null; this.refreshSoon(); }
+    },
+    clearAiKey() { this.send("ai", { ai_api_key_clear: true }); },
+    async testAi() {
+      this.aiTest = { state: "testing", detail: "" };
+      try {
+        const res = await fetch("/api/config/test-ai", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ai_url: this.aiUrl.trim(), ai_model: this.aiModel.trim(), ai_api_key: this.aiKeyDraft.trim() }),
+        });
+        const out = await res.json();
+        this.aiTest = { state: out.ok ? "ok" : "bad", detail: out.ok ? "" : String(out.message || "") };
+      } catch (e) {
+        this.aiTest = { state: "net", detail: "" };
+      }
+    },
+    get aiTestText() {
+      const r = this.aiTest;
+      if (!r) return "";
+      return this.t({ testing: "set.key.testing", ok: "set.ai.ok", bad: "set.ai.bad", net: "set.key.net" }[r.state]);
+    },
+    setStyle(name) {
+      this.summaryStyle = name;
+      this.send("style", { summary_style: name });
     },
 
     // ---------------------------------------------------------------- device and model

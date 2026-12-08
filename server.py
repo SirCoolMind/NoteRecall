@@ -31,6 +31,8 @@ import nemo_diar
 import pipeline
 import search as search_mod
 import summarizer
+import llm
+import ask as ask_mod
 import updater as updater_mod
 from version import __version__
 
@@ -364,10 +366,17 @@ def api_status():
         "version": __version__,
         "device": pipeline._whisper_device or "not loaded yet",
         "ollama_model": summarizer.ollama_model(),
+        "ai_provider": _ai_provider_public(cfg),
         "queue_size": jobs.qsize(),
         "engine": cfg["engine"],
         "gemini_model": cfg["gemini_model"],
     }
+
+
+def _ai_provider_public(cfg: dict) -> dict | None:
+    """Which model writes summaries and answers questions now (no keys)."""
+    p = llm.provider(cfg)
+    return {k: p[k] for k in ("kind", "model", "local")} if p else None
 
 
 def _is_masked_key(value: str) -> bool:
@@ -376,13 +385,21 @@ def _is_masked_key(value: str) -> bool:
     return "…" in value or "•" in value or value.strip().lower() == "set"
 
 
+def _mask(key: str) -> str:
+    return ("…" + key[-4:]) if len(key) > 8 else ("set" if key else "")
+
+
 @app.get("/api/config")
 def get_config():
     cfg = config.load()
     key = cfg.pop("gemini_api_key", "") or ""
-    # Never send the key itself back: only whether one exists and its last 4 characters.
+    # Never send a key itself back: only whether one exists and its last 4 characters.
     cfg["has_key"] = bool(key)
-    cfg["gemini_api_key_masked"] = ("…" + key[-4:]) if len(key) > 8 else ("set" if key else "")
+    cfg["gemini_api_key_masked"] = _mask(key)
+    ai_key = cfg.pop("ai_api_key", "") or ""
+    cfg["has_ai_key"] = bool(ai_key)
+    cfg["ai_api_key_masked"] = _mask(ai_key)
+    cfg["ai_url_local"] = llm.is_local_url(cfg.get("ai_url", ""))
     return cfg
 
 
@@ -408,11 +425,24 @@ def set_config(body: dict):
         n = int(n.strip())
     if isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= 8:
         allowed["default_speakers"] = n
-    # only overwrite the stored key if a new one was actually typed (not the masked echo)
-    if isinstance(body.get("gemini_api_key"), str):
-        typed = body["gemini_api_key"].strip()
-        if typed and not _is_masked_key(typed):
-            allowed["gemini_api_key"] = typed
+    # only overwrite a stored key if a new one was actually typed (not the masked echo)
+    for field in ("gemini_api_key", "ai_api_key"):
+        if isinstance(body.get(field), str):
+            typed = body[field].strip()
+            if typed and not _is_masked_key(typed):
+                allowed[field] = typed
+    if body.get("ai_api_key_clear") is True:
+        allowed["ai_api_key"] = ""
+    if isinstance(body.get("ai_enabled"), bool):
+        allowed["ai_enabled"] = body["ai_enabled"]
+    if isinstance(body.get("ai_url"), str):
+        allowed["ai_url"] = llm.normalize_url(body["ai_url"])[:500]
+    if isinstance(body.get("ai_model"), str):
+        allowed["ai_model"] = body["ai_model"].strip()[:200]
+    if body.get("summary_style") in (*summarizer.STYLES, "custom"):
+        allowed["summary_style"] = body["summary_style"]
+    if isinstance(body.get("summary_prompt"), str):
+        allowed["summary_prompt"] = body["summary_prompt"].strip()[:4000]
     config.save(allowed)
     return get_config()
 
@@ -424,6 +454,17 @@ def test_gemini(body: dict = None):
     if not key:
         return {"ok": False, "message": "No API key entered"}
     return engines.test_key(key, cfg.get("gemini_model", "gemini-2.5-flash"))
+
+
+@app.post("/api/config/test-ai")
+def test_ai(body: dict = None):
+    """Try your own AI endpoint. Uses what was typed, else what is saved."""
+    body, cfg = body or {}, config.load()
+    url = body.get("ai_url") if isinstance(body.get("ai_url"), str) and body["ai_url"].strip() else cfg.get("ai_url", "")
+    model = body.get("ai_model") if isinstance(body.get("ai_model"), str) and body["ai_model"].strip() else cfg.get("ai_model", "")
+    typed = body.get("ai_api_key", "")
+    key = typed.strip() if isinstance(typed, str) and typed.strip() and not _is_masked_key(typed) else cfg.get("ai_api_key", "")
+    return llm.test(url, key, model)
 
 
 # venv paths differ per platform. These must follow the OS the instruction is
@@ -1113,19 +1154,44 @@ def rediarize(mid: str, num_speakers: int = 0):
 
 
 @app.post("/api/meetings/{mid}/resummarize")
-def resummarize(mid: str):
+def resummarize(mid: str, body: dict = None):
+    """Write the summary again. body {"style"} picks a style for this meeting only;
+    without it the meeting keeps the style it was last written in, else the setting."""
     meta = read_meta(mid)
     segments = read_transcript(mid)
     if not segments:
         raise HTTPException(400, "no transcript yet")
-    summary, engine = summarizer.summarize(segments, meta.get("speaker_names", {}))
+    style = (body or {}).get("style")
+    if style not in (*summarizer.STYLES, "custom"):
+        style = meta.get("summary_style")
+    summary, engine = summarizer.summarize(segments, meta.get("speaker_names", {}), style=style)
     (DATA_DIR / mid / "summary.md").write_text(summary, encoding="utf-8")
     with meta_lock(mid):
         meta = read_meta(mid)  # re-read: names may have changed during the summary
         meta["summary_engine"] = engine
+        if style:
+            meta["summary_style"] = style
         meta.pop("summary_stale", None)
         _write_meta_unlocked(mid, meta)
     return {"summary": summary, "engine": engine}
+
+
+@app.post("/api/meetings/{mid}/ask")
+def ask_meeting(mid: str, body: dict):
+    """Answer a question from this meeting's transcript. 409 when no AI model is set up."""
+    meta = read_meta(mid)
+    segments = read_transcript(mid)
+    if not segments:
+        raise HTTPException(400, "no transcript yet")
+    try:
+        return ask_mod.ask(str((body or {}).get("question", "")), segments,
+                           meta.get("speaker_names", {}), (body or {}).get("history") or [])
+    except ValueError:
+        raise HTTPException(400, "empty question")
+    except LookupError:
+        raise HTTPException(409, "no_model")
+    except Exception as e:
+        raise HTTPException(502, f"model_failed: {str(e)[:300]}")
 
 
 @app.delete("/api/meetings/{mid}")

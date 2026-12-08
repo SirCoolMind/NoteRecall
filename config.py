@@ -15,6 +15,13 @@ DEFAULTS = {
     "default_speakers": 0,      # upload default: 0 = Auto, otherwise the speaker count
     "diarizer": "standard",     # "standard" (sherpa-onnx) or "nemotron" (experimental, see nemo_diar.py)
     "youtube_links": False,     # optional: add a recording from a YouTube link (see linkfetch.py)
+    # Your own AI model for summaries and questions (OpenAI-compatible API; see llm.py). Off by default.
+    "ai_enabled": False,
+    "ai_url": "",               # e.g. https://api.openai.com/v1 or http://localhost:11434/v1
+    "ai_api_key": "",
+    "ai_model": "",
+    "summary_style": "standard",  # standard | minutes | brief | actions | custom (see summarizer.STYLES)
+    "summary_prompt": "",       # your own instructions, used when summary_style is "custom"
 }
 
 

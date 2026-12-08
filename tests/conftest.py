@@ -82,7 +82,7 @@ def fake_pipeline(monkeypatch):
     monkeypatch.setattr(pipeline, "run_job", fake.run_job)
     monkeypatch.setattr(pipeline, "rediarize_job", fake.rediarize_job)
     monkeypatch.setattr(summarizer, "summarize",
-                        lambda segments, names: ("Fake summary", "fake"))
+                        lambda segments, names, **kw: ("Fake summary", "fake"))
     yield fake
     fake.resume()
 

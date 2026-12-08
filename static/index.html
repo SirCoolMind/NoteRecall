@@ -614,6 +614,10 @@
                   <button type="button" class="tab" role="tab" id="tab-summary" aria-controls="panel-summary"
                           :aria-selected="tab === 'summary'" :tabindex="tab === 'summary' ? 0 : -1"
                           @click="selectTab('summary')" x-text="$t('tab.summary')"></button>
+                  <button type="button" class="tab" role="tab" id="tab-ask" aria-controls="panel-ask"
+                          x-show="kind === 'ready'"
+                          :aria-selected="tab === 'ask'" :tabindex="tab === 'ask' ? 0 : -1"
+                          @click="selectTab('ask')" x-text="$t('tab.ask')"></button>
                 </div>
 
                 <div class="find" role="search" x-show="tab === 'transcript' && segments.length">
@@ -736,6 +740,21 @@
               </div>
 
               <div id="panel-summary" class="summary" role="tabpanel" aria-labelledby="tab-summary" x-show="tab === 'summary'" x-cloak>
+                <div class="sstyle" x-show="kind === 'ready' && !summaryBusy">
+                  <label class="sstyle__label" for="summary-style" x-text="$t('summary.style')"></label>
+                  <span class="select">
+                    <select id="summary-style" class="select__el" x-model="summaryStyle">
+                      <option value="" x-text="$t('summary.style.current')"></option>
+                      <template x-for="name in ['standard', 'minutes', 'brief', 'actions', 'custom']" :key="name">
+                        <option :value="name" x-text="$t('set.style.' + name)"></option>
+                      </template>
+                    </select>
+                    <span class="select__chevron" x-icon="'chevron-down'"></span>
+                  </span>
+                  <button type="button" class="btn" :disabled="!summaryStyle" @click="resummarize(summaryStyle)">
+                    <span x-icon="'rotate-ccw'"></span><span x-text="$t('summary.style.rewrite')"></span>
+                  </button>
+                </div>
                 <div class="summary__busy" x-show="summaryBusy" role="status">
                   <p class="summary__busyline">
                     <span class="pill pill--processing"><span x-text="$t('status.processing')"></span></span>
@@ -786,6 +805,38 @@
                     </div>
                   </template>
                 </div>
+              </div>
+              <div id="panel-ask" class="ask" role="tabpanel" aria-labelledby="tab-ask" x-show="tab === 'ask'" x-cloak>
+                <div class="dnote" x-show="askModel === null" x-cloak>
+                  <span class="dnote__icon" x-icon="'info'"></span>
+                  <p class="dnote__text"><span x-text="$t('ask.no_model')"></span> <a class="dlink" href="#settings/summary" x-text="$t('ask.setup_link')"></a></p>
+                </div>
+                <p class="mnote ask__intro" x-show="askModel && !askTurns.length" x-text="$t('ask.intro')"></p>
+                <ol class="ask__turns" aria-live="polite">
+                  <template x-for="(turn, n) in askTurns" :key="n">
+                    <li class="ask__turn">
+                      <p class="ask__q" x-text="turn.q"></p>
+                      <div class="ask__a" x-show="turn.lines.length">
+                        <template x-for="(line, k) in turn.lines" :key="k">
+                          <p class="ask__line" :class="{ 'is-bullet': line.bullet }"><template x-for="(part, m) in line.parts" :key="m"><span><template x-if="part.runs"><span><template x-for="(r, q) in part.runs" :key="q"><span class="sinline" :class="{ 'is-b': r.bold, 'is-i': r.italic, 'is-code': r.code }" x-text="r.text"></span></template></span></template><template x-if="!part.runs"><button type="button" class="ask__cite tabular" @click="playCite(part.cite)" :aria-label="$t('ask.cite', { time: part.label })" x-text="part.label"></button></template></span></template></p>
+                        </template>
+                      </div>
+                      <p class="ask__pending" x-show="!turn.lines.length && !turn.error" role="status">
+                        <span class="pill pill--processing"><span x-text="$t('ask.thinking')"></span></span>
+                      </p>
+                      <p class="mnote ask__error" x-show="turn.error" role="alert" x-text="turn.error"></p>
+                    </li>
+                  </template>
+                </ol>
+                <form class="ask__form" @submit.prevent="sendAsk()" x-show="askModel !== null">
+                  <label class="sr-only" for="ask-input" x-text="$t('ask.label')"></label>
+                  <textarea id="ask-input" class="input ask__input" rows="2" x-ref="askInput" x-model="askQuestion" maxlength="1000"
+                            :placeholder="$t('ask.placeholder')" @keydown="onAskKey($event)"></textarea>
+                  <div class="ask__bar">
+                    <p class="dhint ask__model" x-text="askModelText()"></p>
+                    <button type="submit" class="btn btn--solid" :disabled="askBusy || !askQuestion.trim()" x-text="$t('ask.send')"></button>
+                  </div>
+                </form>
               </div>
             </div>
           </div>
@@ -1214,6 +1265,16 @@
         <ul class="models" :aria-label="$t('set.sum.title')">
           <li class="model">
             <span class="model__text">
+              <span class="model__name" x-text="$t('set.sum.custom')"></span>
+              <span class="model__desc" x-text="$t('set.sum.custom.desc')"></span>
+            </span>
+            <span class="pill" :class="summaryProvider === 'custom' ? 'pill--ready' : 'pill--idle'">
+              <span x-icon="'check'" x-show="summaryProvider === 'custom'"></span>
+              <span x-text="summaryProvider === 'custom' ? $t('set.model.active') : (aiEnabled ? $t('set.sum.incomplete') : $t('set.sum.off'))"></span>
+            </span>
+          </li>
+          <li class="model">
+            <span class="model__text">
               <span class="model__name" x-text="$t('set.sum.ollama')"></span>
               <span class="model__desc" x-text="$t('set.sum.ollama.desc')"></span>
             </span>
@@ -1235,6 +1296,88 @@
         </ul>
         <p class="dhint" x-text="$t('set.sum.gemini_note')"></p>
         <p class="dhint" x-show="summaryProvider !== 'ollama'"><a class="dlink" href="#settings/setup" x-text="$t('set.sum.setup_link')"></a></p>
+      </section>
+
+      <section class="dset" id="set-ai" aria-labelledby="h-ai">
+        <div class="dset__head">
+          <h3 class="dset__title" id="h-ai" x-text="$t('set.ai.title')"></h3>
+          <p class="fstate" :class="'is-' + sec.ai.state" role="status" aria-live="polite">
+            <span x-icon="stateIcon('ai')" x-show="sec.ai.state !== 'idle'"></span>
+            <span x-text="stateText('ai')"></span>
+            <button type="button" class="fstate__retry" x-show="sec.ai.state === 'error'" @click="retry('ai')" x-text="$t('set.retry')"></button>
+          </p>
+        </div>
+        <p class="dhint dhint--top" x-text="$t('set.ai.hint')"></p>
+        <div class="choices">
+          <label class="choice" :class="{ 'is-on': aiEnabled }">
+            <input type="checkbox" :checked="aiEnabled" @change="setAi({ ai_enabled: $event.target.checked })">
+            <span class="choice__text">
+              <span class="choice__name" x-text="$t('set.ai.enable')"></span>
+              <span class="choice__desc" x-text="$t('set.ai.enable.desc')"></span>
+            </span>
+          </label>
+        </div>
+        <div x-show="aiEnabled" x-cloak>
+          <div class="warn" role="note" x-show="aiUrl && !aiUrlLocal">
+            <span x-icon="'alert-triangle'"></span>
+            <p><strong x-text="$t('set.ai.remote_title')"></strong> <span x-text="$t('set.ai.remote')"></span></p>
+          </div>
+          <div class="field field--inline">
+            <label class="field__label" for="set-ai-url" x-text="$t('set.ai.url')"></label>
+            <input id="set-ai-url" class="input" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.openai.com/v1"
+                   x-model="aiUrl" @input.debounce.700ms="setAi({ ai_url: aiUrl.trim() })">
+            <p class="dhint" x-text="$t('set.ai.url.hint')"></p>
+          </div>
+          <div class="field field--inline">
+            <label class="field__label" for="set-ai-model" x-text="$t('set.ai.model')"></label>
+            <input id="set-ai-model" class="input" type="text" autocomplete="off" spellcheck="false" placeholder="gpt-4o-mini"
+                   x-model="aiModel" @input.debounce.700ms="setAi({ ai_model: aiModel.trim() })">
+          </div>
+          <div class="field field--inline">
+            <label class="field__label" for="set-ai-key" x-text="$t('set.ai.key')"></label>
+            <div class="field__row">
+              <input id="set-ai-key" class="input" type="password" autocomplete="off" spellcheck="false"
+                     x-model="aiKeyDraft" @input.debounce.700ms="saveAiKey()"
+                     :placeholder="hasAiKey ? $t('set.key.placeholder_replace') : $t('set.ai.key.placeholder')">
+              <button type="button" class="btn" @click="testAi()" :disabled="aiTest && aiTest.state === 'testing'" x-text="$t('set.key.test')"></button>
+            </div>
+            <p class="dhint"><span x-text="hasAiKey ? $t('set.key.saved', { tail: aiKeyTail }) : $t('set.ai.key.none')"></span>
+              <button type="button" class="dlink dlink--btn" x-show="hasAiKey" @click="clearAiKey()" x-text="$t('set.ai.key.clear')"></button></p>
+            <p class="ktest" :class="aiTest ? 'is-' + aiTest.state : ''" role="status" aria-live="polite" x-show="aiTest" x-cloak>
+              <span x-icon="aiTest && aiTest.state === 'ok' ? 'check' : aiTest && aiTest.state === 'testing' ? 'loader' : 'alert-triangle'"></span>
+              <span><span x-text="aiTestText"></span><span class="ktest__detail" x-show="aiTest && aiTest.detail" x-text="aiTest ? aiTest.detail : ''"></span></span>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="dset" id="set-style" aria-labelledby="h-style">
+        <div class="dset__head">
+          <h3 class="dset__title" id="h-style" x-text="$t('set.style.title')"></h3>
+          <p class="fstate" :class="'is-' + sec.style.state" role="status" aria-live="polite">
+            <span x-icon="stateIcon('style')" x-show="sec.style.state !== 'idle'"></span>
+            <span x-text="stateText('style')"></span>
+            <button type="button" class="fstate__retry" x-show="sec.style.state === 'error'" @click="retry('style')" x-text="$t('set.retry')"></button>
+          </p>
+        </div>
+        <fieldset class="choices">
+          <legend class="sr-only" x-text="$t('set.style.title')"></legend>
+          <template x-for="name in ['standard', 'minutes', 'brief', 'actions', 'custom']" :key="name">
+            <label class="choice" :class="{ 'is-on': summaryStyle === name }">
+              <input type="radio" name="summary-style" :checked="summaryStyle === name" @change="setStyle(name)">
+              <span class="choice__text">
+                <span class="choice__name" x-text="$t('set.style.' + name)"></span>
+                <span class="choice__desc" x-text="$t('set.style.' + name + '.desc')"></span>
+              </span>
+            </label>
+          </template>
+        </fieldset>
+        <div class="field" x-show="summaryStyle === 'custom'" x-cloak>
+          <label class="field__label" for="set-style-prompt" x-text="$t('set.style.prompt')"></label>
+          <textarea id="set-style-prompt" class="input" rows="5" maxlength="4000" x-model="summaryPrompt"
+                    :placeholder="$t('set.style.prompt.placeholder')" @input.debounce.700ms="send('style', { summary_prompt: summaryPrompt })"></textarea>
+        </div>
+        <p class="dhint" x-text="$t('set.style.note')"></p>
       </section>
       </div>
 

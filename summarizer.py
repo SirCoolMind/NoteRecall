@@ -1,19 +1,17 @@
 """Meeting summary generation.
 
-Prefers a local Ollama LLM if one is running (best quality, understands
-Malay + English). Falls back to a built-in extractive summarizer otherwise.
+Prefers a language model (your own endpoint, else a local Ollama: see llm.py), which
+understands Malay + English. Falls back to a built-in extractive summarizer otherwise.
+The model writes in one of several styles (STYLES), or follows your own instructions.
 """
 
 import re
 from collections import Counter
 
-import requests
-
+import llm
 import timing
 
-OLLAMA_URL = "http://localhost:11434"
-# tried in order; first one that exists locally is used
-PREFERRED_MODELS = ["qwen2.5:7b", "qwen2.5:3b", "llama3.2", "llama3.1", "gemma2", "mistral"]
+ollama_model = llm.ollama_model   # kept for callers that ask what Ollama has
 
 # common function words in both languages, so extractive scoring
 # focuses on content words
@@ -28,43 +26,48 @@ might must not no yes so as it its this that these those i you he she we they
 them his her our your my me us am what which who whom when where why how all
 """.split())
 
+_LANGUAGE_RULE = ("The meeting may be in Malay, English, or a mix of both. Write in the SAME "
+                  "dominant language as the transcript. Use only what the transcript says; "
+                  "never invent names, numbers or decisions.")
 
-def ollama_model() -> str | None:
-    """Return the name of a usable local Ollama model, or None."""
-    try:
-        r = requests.get(f"{OLLAMA_URL}/api/tags", timeout=2)
-        names = [m["name"] for m in r.json().get("models", [])]
-    except Exception:
-        return None
-    if not names:
-        return None
-    for pref in PREFERRED_MODELS:
-        for n in names:
-            if n.startswith(pref):
-                return n
-    return names[0]
-
-
-def _ollama_summarize(text: str, model: str) -> str:
-    prompt = (
-        "You are summarizing a meeting transcript. The meeting may be in Malay, "
-        "English, or a mix of both. Write the summary in the SAME dominant "
-        "language as the transcript.\n\n"
+# style -> the instructions after the language rule. "custom" uses the user's own text.
+STYLES = {
+    "standard": (
         "Produce markdown with these sections:\n"
         "## Ringkasan / Overview\n"
         "## Perkara Utama / Key Points (bullets)\n"
         "## Keputusan / Decisions (bullets, or '-' if none)\n"
-        "## Tindakan / Action Items (bullets with owner if mentioned)\n\n"
-        f"Transcript:\n{text[:24000]}"
-    )
-    r = requests.post(
-        f"{OLLAMA_URL}/api/generate",
-        json={"model": model, "prompt": prompt, "stream": False,
-              "options": {"temperature": 0.3, "num_ctx": 8192}},
-        timeout=600,
-    )
-    r.raise_for_status()
-    return r.json()["generated"] if "generated" in r.json() else r.json()["response"]
+        "## Tindakan / Action Items (bullets with owner if mentioned)"),
+    "minutes": (
+        "Write formal meeting minutes (minit mesyuarat) in markdown with these sections:\n"
+        "## Butiran Mesyuarat / Meeting Details (who spoke, as named in the transcript)\n"
+        "## Perkara Dibincangkan / Matters Discussed (numbered items, each a short paragraph)\n"
+        "## Keputusan / Resolutions (numbered, or '-' if none)\n"
+        "## Tindakan Susulan / Follow-up Actions (a markdown table: Tindakan | Pegawai | Tarikh, "
+        "'-' where not said)\n"
+        "Use a formal register."),
+    "brief": (
+        "Write at most 7 short markdown bullets covering only what matters most: "
+        "decisions, outcomes and next steps. No headings, no preamble."),
+    "actions": (
+        "List only the action items as markdown checkboxes, one per line: "
+        "'- [ ] <task> — <owner if named> (<deadline if said>)'. "
+        "If there are none, write '- Tiada tindakan / No action items'."),
+}
+DEFAULT_STYLE = "standard"
+
+
+def style_instructions(style: str, custom: str = "") -> str:
+    if style == "custom" and (custom or "").strip():
+        return custom.strip()
+    return STYLES.get(style, STYLES[DEFAULT_STYLE])
+
+
+def _model_summarize(text: str, p: dict, style: str, custom: str) -> str:
+    prompt = (f"You are summarizing a meeting transcript. {_LANGUAGE_RULE}\n\n"
+              f"{style_instructions(style, custom)}\n\n"
+              f"Transcript:\n{text[:p['chars']]}")
+    return llm.chat([{"role": "user", "content": prompt}], p, temperature=0.3).strip()
 
 
 def _sentences(text: str) -> list[str]:
@@ -120,19 +123,26 @@ def extractive(segments: list[dict], speaker_names: dict) -> str:
     ])
 
 
-def summarize(segments: list[dict], speaker_names: dict) -> tuple[str, str]:
-    """Returns (summary_markdown, engine_name)."""
-    model = ollama_model()
-    if model:
-        lines = []
-        for s in segments:
-            name = speaker_names.get(str(s["speaker"]),
-                                     f"Speaker {s['speaker'] + 1}" if s["speaker"] >= 0 else "?")
-            lines.append(f"{name}: {s['text']}")
+def speaker_name(speaker_names: dict, spk: int) -> str:
+    return speaker_names.get(str(spk), f"Speaker {spk + 1}" if spk >= 0 else "?")
+
+
+def summarize(segments: list[dict], speaker_names: dict, style: str | None = None,
+              custom: str | None = None) -> tuple[str, str]:
+    """Returns (summary_markdown, engine_name). style/custom default to the settings."""
+    import config
+    cfg = config.load()
+    style = style if style in STYLES or style == "custom" else cfg.get("summary_style", DEFAULT_STYLE)
+    custom = custom if custom is not None else cfg.get("summary_prompt", "")
+    p = llm.provider(cfg)
+    if p and segments:
+        text = "\n".join(f"{speaker_name(speaker_names, s['speaker'])}: {s['text']}" for s in segments)
         try:
-            return _ollama_summarize("\n".join(lines), model), f"ollama:{model}"
+            out = _model_summarize(text, p, style, custom)
+            if out:
+                return out, llm.engine_name(p)
         except Exception as e:
-            print(f"[summarizer] ollama failed: {e}", flush=True)
+            print(f"[summarizer] {p['kind']} model failed: {e}", flush=True)
     return extractive(segments, speaker_names), "extractive"
 
 

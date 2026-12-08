@@ -499,3 +499,29 @@ code.sinline { overflow-wrap: anywhere; }
 @media (max-width: 720px) { .line { grid-template-columns: 4.5rem minmax(0, 1fr) auto; } }
 /* The "Loading" line and the header never share a frame: that one frame pushed the transcript down and back. */
 .meeting__head .wrap:has(> .mhead) > .mnote { display: none !important; }
+
+/* Summary style picker: rewrite one meeting in another style. */
+.sstyle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-5); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--rule); }
+.sstyle__label { font-size: var(--fs-small); color: var(--ink-2); }
+
+/* Ask the meeting */
+.ask { padding: var(--sp-5); background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-slot); }
+.ask__intro { margin-top: 0; }
+.ask__turns { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-5); max-width: var(--measure); }
+.ask__turns:not(:empty) { margin-bottom: var(--sp-5); }
+.ask__q { margin: 0 0 var(--sp-2); font-weight: 600; white-space: pre-wrap; }
+.ask__a { display: grid; gap: var(--sp-2); }
+.ask__line { margin: 0; line-height: var(--lh-body); }
+.ask__line.is-bullet { padding-left: var(--sp-4); text-indent: calc(-1 * var(--sp-3)); }
+.ask__line.is-bullet::before { content: "•"; display: inline-block; width: var(--sp-3); text-indent: 0; color: var(--ink-2); }
+.ask__cite {
+  display: inline-flex; align-items: center; min-height: 28px; margin: 0 2px; padding: 0 var(--sp-2);
+  font: 600 var(--fs-meta)/1 var(--font-slot); color: var(--action); background: var(--processing-soft);
+  border: 1px solid transparent; border-radius: var(--r-slot); cursor: pointer; vertical-align: baseline;
+}
+.ask__cite:hover { border-color: var(--action); }
+.ask__pending, .ask__error { margin: 0; }
+.ask__form { display: grid; gap: var(--sp-2); max-width: var(--measure); }
+.ask__input { width: 100%; min-height: calc(var(--target) * 1.6); resize: vertical; font: inherit; }
+.ask__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.ask__model { margin: 0; }

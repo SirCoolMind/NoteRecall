@@ -3,6 +3,7 @@
 import { statusKind } from "./home.js";
 import { LOCALES, durationLabel } from "./format.js";
 import { titleEditing } from "./title-edit.js";
+import { askPanel } from "./ask.js";
 import { createPlayer } from "./player.js";
 import { FORMATS, loadFormat, saveFormat } from "./download.js";
 import {
@@ -37,6 +38,7 @@ export function registerMeeting(Alpine) {
 
     return {
       ...titleEditing(),
+      ...askPanel(),
 
       id: null,
       state: "idle",   // idle | loading | missing | offline | waiting | ready
@@ -59,7 +61,8 @@ export function registerMeeting(Alpine) {
       format: loadFormat(),
       menuOpen: false,
 
-      tab: "transcript",       // transcript | summary
+      tab: "transcript",       // transcript | summary | ask
+      summaryStyle: "",        // the style picked on the Summary tab ("" = the setting)
       summary: "",
       summaryBlocks: [],
       summaryBusy: false,
@@ -133,6 +136,8 @@ export function registerMeeting(Alpine) {
         this.playing = false; this.audioError = false; this.menuOpen = false; this.editing = null;
         this.resetReview();
         this.summary = ""; this.summaryBlocks = []; this.summaryBusy = false; this.actionError = ""; this.busy = false;
+        this.summaryStyle = "";
+        this.resetAsk();
       },
 
       // Back to a clean transcript view: no search, no rename, no open menu.
@@ -794,10 +799,14 @@ export function registerMeeting(Alpine) {
       // ------------------------------------------------------------ tabs
       selectTab(name, focus = false) {
         this.tab = name;
+        if (name === "ask") {
+          this.checkAskModel();
+          this.$nextTick(() => { if (!focus) this.$refs.askInput?.focus(); });
+        }
         if (focus) this.$nextTick(() => rootEl.querySelector(`#tab-${name}`)?.focus());
       },
       onTabKey(e) {
-        const names = ["transcript", "summary"];
+        const names = ["transcript", "summary", "ask"];
         const at = names.indexOf(this.tab);
         let to = null;
         if (e.key === "ArrowRight") to = names[(at + 1) % names.length];
@@ -890,17 +899,23 @@ export function registerMeeting(Alpine) {
         await this.reprocess(`/api/meetings/${this.id}/rediarize?num_speakers=${Number(this.redoCount) || 0}`);
       },
       // Regenerating the summary runs inside one request, so the Summary tab shows the wait itself.
-      async resummarize() {
+      async resummarize(style) {
         this.closeActions(false);
         this.actionError = "";
         this.selectTab("summary");
         this.summaryBusy = true;
         const mine = ticket;
         try {
-          const res = await fetch(`/api/meetings/${this.id}/resummarize`, { method: "POST" });
+          const res = await fetch(`/api/meetings/${this.id}/resummarize`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(style ? { style } : {}),
+          });
           if (!res.ok) throw new Error(String(res.status));
           const body = await res.json();
-          if (mine === ticket) this.setSummary(body.summary);
+          if (mine === ticket) {
+            this.setSummary(body.summary);
+            if (style && this.meta) this.meta.summary_style = style;
+          }
         } catch (e) {
           if (mine === ticket) this.actionError = this.t("action.failed");
         }
