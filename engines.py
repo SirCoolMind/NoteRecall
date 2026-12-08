@@ -74,14 +74,21 @@ def _to_mp3(ffmpeg_exe: str, src: Path, dst: Path, start: float = None, length: 
 
 # ---------------------------------------------------------------- timeline
 
+def _read_wav_f32(wav_path: Path):
+    import wave
+    import numpy as np
+    with wave.open(str(wav_path), "rb") as wf:
+        pcm = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16)
+    return pcm.astype(np.float32) / 32768.0
+
+
 def _speech_regions(wav_path: Path, duration: float) -> list[tuple[float, float]]:
     """Where is there actually speech? Silero VAD (tiny, CPU, bundled with
     faster-whisper). Without it we treat the file as continuous speech, which
     only costs accuracy in recordings with long silent stretches."""
     try:
         from faster_whisper.vad import VadOptions, get_speech_timestamps
-        import pipeline as pl
-        audio = pl.load_wav(wav_path)
+        audio = _read_wav_f32(wav_path)
         vad = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=400,
                                                       threshold=0.35))
         regions = [(v["start"] / 16000, v["end"] / 16000) for v in vad]
@@ -243,16 +250,17 @@ def _extract(text: str) -> list[tuple[str, str]]:
     return out
 
 
-# ---------------------------------------------------------------- pipeline
+# ---------------------------------------------------------------- pipeline adapter
 
-def transcribe_gemini(audio_path: Path, work_dir: Path, language: str | None,
-                      cfg: dict, ffmpeg_exe: str, status_cb):
+def transcribe_gemini(audio_path: Path, wav_path: Path, work_dir: Path, language: str | None,
+                      cfg: dict, ffmpeg_exe: str, status_cb) -> dict:
+    """Pure Gemini transcription adapter: MP3 chunking + VAD timeline + Gemini API.
+    Diarization and voiceprints live in pipeline.py (no circular import)."""
     api_key = (cfg.get("gemini_api_key") or "").strip()
     if not api_key:
         raise RuntimeError("Gemini engine selected but no API key set (see Setup page)")
     model = cfg.get("gemini_model") or "gemini-2.5-flash"
 
-    status_cb("converting", 2)
     full_mp3 = work_dir / "_full.mp3"
     _to_mp3(ffmpeg_exe, audio_path, full_mp3)
     duration = ffmpeg_tools.probe_duration(ffmpeg_exe, full_mp3)
@@ -260,10 +268,7 @@ def transcribe_gemini(audio_path: Path, work_dir: Path, language: str | None,
         raise RuntimeError("could not read audio duration")
 
     # local timeline: where speech actually is (Gemini is never asked for time)
-    wav = work_dir / "_vad.wav"
-    import pipeline as pl
-    pl.convert_to_wav(audio_path, wav)
-    speech = _speech_regions(wav, duration)
+    speech = _speech_regions(wav_path, duration)
     chunks = _plan_chunks(duration, speech)
     print(f"[gemini] {duration:.0f}s audio, {len(speech)} speech regions "
           f"-> {len(chunks)} chunk(s)", flush=True)
@@ -301,45 +306,12 @@ def transcribe_gemini(audio_path: Path, work_dir: Path, language: str | None,
         nxt = all_segs[i + 1]["start"] if i + 1 < len(all_segs) else duration
         s["end"] = round(max(s["start"] + 0.4, min(nxt, s["start"] + 30, duration)), 2)
 
-    # Gemini's speaker labels only mean something within one chunk, so prefer
-    # local diarization for labels consistent across the whole recording.
-    status_cb("diarizing", 88)
-    speakers_by = "gemini (per chunk)"
-    diarizer = fallback = None
-    prints = {}
-    try:
-        if pl.SEG_MODEL.exists() and pl.EMB_MODEL.exists():
-            audio = pl.load_wav(wav)
-            turns, diarizer = pl.diarize_labeled(audio, cfg.get("num_speakers") or None,
-                                                 lambda f: status_cb("diarizing", 88 + f * 6))
-            fallback = pl.last_fallback
-            if turns:
-                for s in all_segs:
-                    s["speaker"] = -1
-                pl.assign_speakers(all_segs, turns)
-                speakers_by = "local diarization"
-                prints = pl.voiceprints(audio, all_segs)
-    except Exception as e:
-        print(f"[gemini] local diarization unavailable ({e}); using Gemini labels", flush=True)
-    wav.unlink(missing_ok=True)
-
-    if speakers_by != "local diarization":
-        ids: dict[str, int] = {}
-        for s in all_segs:
-            ids.setdefault(s["speaker_raw"], len(ids))
-            s["speaker"] = ids[s["speaker_raw"]]
-
-    for s in all_segs:
-        s.pop("speaker_raw", None)
-
-    status_cb("summarizing", 95)
-    return {"segments": all_segs, "language": language or "ms",
-            "duration": round(duration, 1),
-            "num_speakers": len({s["speaker"] for s in all_segs}),
-            "speakers_by": speakers_by, "chunks": len(chunks),
-            "diarizer": diarizer if speakers_by == "local diarization" else None,
-            "diarizer_fallback": fallback if speakers_by == "local diarization" else None,
-            "voiceprints": prints}
+    return {
+        "segments": all_segs,
+        "language": language or "ms",
+        "duration": round(duration, 1),
+        "chunks": len(chunks),
+    }
 
 
 def test_key(api_key: str, model: str) -> dict:

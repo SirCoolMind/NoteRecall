@@ -127,8 +127,7 @@ def _load_whisper():
 
     _whisper_model = None
     if device != "cpu":
-        import nemo_diar
-        nemo_diar.unload(gpu_only=True)   # one model on the graphics card at a time
+        release_gpu(except_engine="whisper")
         try:
             m = WhisperModel(model_name, device="cuda", compute_type="float16")
             # force weight load / cuda init so failure happens here, not mid-job
@@ -273,13 +272,29 @@ def unload_whisper() -> bool:
     return True
 
 
-def _release_whisper_gpu():
-    """Unload Whisper from the graphics card before Nemotron runs. Nemotron's
-    memory grows with the recording (~0.9 GB for 15 min, ~5 GB for 2 h on an
-    RTX 4050), and Whisper large-v3 holds ~3 GB, so on a 6 GB card the two do
-    not fit together. Whisper reloads by itself on the next transcription."""
-    if _whisper_model is not None and str(_whisper_device).startswith("cuda"):
+def release_gpu(except_engine: str | None = None):
+    """Central GPU-slot coordinator: keep at most one model resident in VRAM."""
+    if except_engine != "whisper" and _whisper_model is not None and str(_whisper_device).startswith("cuda"):
         unload_whisper()
+    if except_engine != "qwen3":
+        import qwen_asr
+        qwen_asr.unload(gpu_only=True)
+    if except_engine != "nemotron":
+        import nemo_diar
+        nemo_diar.unload(gpu_only=True)
+
+
+def _release_whisper_gpu():
+    """Compatibility alias: evict GPU models before Nemotron runs."""
+    release_gpu(except_engine="nemotron")
+
+
+def loaded_device(engine: str | None = None) -> str:
+    """Human-readable active compute device for status reporting."""
+    if engine == "qwen3":
+        import qwen_asr
+        return qwen_asr.loaded_device() or "not loaded yet"
+    return _whisper_device or "not loaded yet"
 
 
 # Why the last diarize_labeled() call fell back from Nemotron-3, or None.
@@ -303,30 +318,35 @@ def fallback_reason(e: Exception) -> dict:
     return {"code": code, "detail": text[:300]}
 
 
-def diarize_labeled(audio: np.ndarray, num_speakers: int | None, progress_cb=None):
-    """diarize() honouring the "diarizer" setting. Returns (turns, label), label
-    being which model produced them: "standard", "nemotron", or a "standard (...)"
-    note when Nemotron was chosen but could not be used (the reason is left in
-    last_fallback). Never raises because of Nemotron: any failure there falls
-    back to the standard diarizer."""
+def diarize_with_meta(audio: np.ndarray, num_speakers: int | None, progress_cb=None):
+    """Diarize honouring the 'diarizer' setting. Returns (turns, label, fallback).
+    Never raises because of Nemotron: any failure falls back to the standard diarizer."""
     global last_fallback
     import config as appconfig
-    last_fallback = None
+    fallback = None
     label = "standard"
     if appconfig.load().get("diarizer") == "nemotron":
         import nemo_diar
         if (num_speakers or 0) > nemo_diar.MAX_SPEAKERS:
             label = "standard (over 8 speakers)"
-            last_fallback = {"code": "over_8", "detail": f"{num_speakers} speakers asked for"}
+            fallback = {"code": "over_8", "detail": f"{num_speakers} speakers asked for"}
         else:
             try:
                 _release_whisper_gpu()
-                return nemo_diar.diarize(audio, num_speakers, progress_cb), "nemotron"
+                last_fallback = None
+                return nemo_diar.diarize(audio, num_speakers, progress_cb), "nemotron", None
             except Exception as e:
                 print(f"[pipeline] Nemotron diarization failed ({e}); using standard", flush=True)
                 label = "standard (nemotron failed)"
-                last_fallback = fallback_reason(e)
-    return diarize(audio, num_speakers, progress_cb), label
+                fallback = fallback_reason(e)
+    last_fallback = fallback
+    return diarize(audio, num_speakers, progress_cb), label, fallback
+
+
+def diarize_labeled(audio: np.ndarray, num_speakers: int | None, progress_cb=None):
+    """Compatibility wrapper returning (turns, label) and updating last_fallback."""
+    turns, label, _fallback = diarize_with_meta(audio, num_speakers, progress_cb)
+    return turns, label
 
 
 def assign_speakers(segments, turns):
@@ -382,34 +402,76 @@ def compact_speakers(segments: list) -> int:
     return len(order)
 
 
+def transcriber(cfg: dict):
+    """The local speech-to-text for the configured engine: Qwen3-ASR for "qwen3", else Whisper.
+    Both take (audio, language, progress_cb, line_cb) and return (segments, language, duration)."""
+    if cfg.get("engine") == "qwen3":
+        import qwen_asr
+        return qwen_asr.transcribe
+    return transcribe
+
+
 def transcribe_live(audio: np.ndarray, language: str | None):
-    """One chunk of a recording in progress (live.py): the same Whisper and settings as the
-    full transcript, so the comparison afterwards shows what the whole recording adds."""
-    segments, lang, _ = transcribe(audio, language)
+    """One chunk of a recording in progress (live.py): the same engine and settings as the
+    full transcript (Qwen3-ASR when chosen, otherwise Whisper; Gemini drafts with Whisper),
+    so the comparison afterwards shows what the whole recording adds."""
+    import config
+    segments, lang, _ = transcriber(config.load())(audio, language)
     return segments, lang
 
 
 def run_job(audio_path: Path, work_dir: Path, language: str | None,
             num_speakers: int | None, status_cb):
-    """Full pipeline. status_cb(stage, progress_0_100).
-
-    Engine is chosen from config.json: "local" (Whisper + diarization on this
-    PC) or "gemini" (Google API does transcription + speakers in one pass)."""
+    """Full pipeline: audio prep -> transcriber adapter -> diarizer seam -> voiceprints.
+    Engine is chosen from config.json: 'local' (Whisper), 'qwen3', or 'gemini'."""
     import config
     cfg = config.load()
-    if cfg.get("engine") == "gemini":
-        import engines
-        cfg = dict(cfg, num_speakers=num_speakers)  # used by local diarization
-        return engines.transcribe_gemini(audio_path, work_dir, language,
-                                         cfg, FFMPEG, status_cb)
-
     wav = work_dir / "audio16k.wav"
     status_cb("converting", 2)
     convert_to_wav(audio_path, wav)
 
+    if cfg.get("engine") == "gemini":
+        import engines
+        gem = engines.transcribe_gemini(audio_path, wav, work_dir, language, cfg, FFMPEG, status_cb)
+        segments = gem["segments"]
+        status_cb("diarizing", 88)
+        speakers_by = "gemini (per chunk)"
+        diarizer = fallback = None
+        prints = {}
+        try:
+            if SEG_MODEL.exists() and EMB_MODEL.exists():
+                audio = load_wav(wav)
+                turns, diarizer = diarize_labeled(audio, num_speakers,
+                                                  lambda f: status_cb("diarizing", 88 + f * 6))
+                fallback = last_fallback
+                if turns:
+                    for s in segments:
+                        s["speaker"] = -1
+                    assign_speakers(segments, turns)
+                    speakers_by = "local diarization"
+                    prints = voiceprints(audio, segments)
+        except Exception as e:
+            print(f"[gemini] local diarization unavailable ({e}); using Gemini labels", flush=True)
+        wav.unlink(missing_ok=True)
+        if speakers_by != "local diarization":
+            ids: dict[str, int] = {}
+            for s in segments:
+                ids.setdefault(s["speaker_raw"], len(ids))
+                s["speaker"] = ids[s["speaker_raw"]]
+        for s in segments:
+            s.pop("speaker_raw", None)
+        status_cb("summarizing", 95)
+        return {"segments": segments, "language": gem["language"],
+                "duration": gem["duration"],
+                "num_speakers": len({s["speaker"] for s in segments}),
+                "speakers_by": speakers_by, "chunks": gem["chunks"],
+                "diarizer": diarizer if speakers_by == "local diarization" else None,
+                "diarizer_fallback": fallback if speakers_by == "local diarization" else None,
+                "voiceprints": prints}
+
     audio = load_wav(wav)
     status_cb("transcribing", 5)
-    segments, lang, duration = transcribe(
+    segments, lang, duration = transcriber(cfg)(
         audio, language, lambda f: status_cb("transcribing", 5 + f * 60),
         # optional: the server hangs a .line on its callback to show lines live
         getattr(status_cb, "line", None))

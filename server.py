@@ -235,8 +235,7 @@ def api_status():
     cfg = config.load()
     return {
         "version": __version__,
-        "device": (qwen_asr.loaded_device() if cfg.get("engine") == "qwen3" else pipeline._whisper_device)
-                  or "not loaded yet",
+        "device": pipeline.loaded_device(cfg.get("engine")),
         "ollama_model": summarizer.ollama_model(),
         "ai_provider": _ai_provider_public(cfg),
         "queue_size": jobs.qsize(),
