@@ -1179,6 +1179,24 @@
           </div>
         </dl>
       </section>
+
+      <!-- Your vocabulary: spelled your way by both engines -->
+      <section class="dset" id="set-vocab" aria-labelledby="h-vocab">
+        <div class="dset__head">
+          <h3 class="dset__title" id="h-vocab" x-text="$t('set.vocab.title')"></h3>
+          <p class="fstate" :class="'is-' + sec.vocab.state" role="status" aria-live="polite">
+            <span x-icon="stateIcon('vocab')" x-show="sec.vocab.state !== 'idle'"></span>
+            <span x-text="stateText('vocab')"></span>
+            <button type="button" class="fstate__retry" x-show="sec.vocab.state === 'error'" @click="retry('vocab')" x-text="$t('set.retry')"></button>
+          </p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="set-vocab-text" x-text="$t('set.vocab.label')"></label>
+          <textarea id="set-vocab-text" class="input" rows="6" maxlength="6000" spellcheck="false" x-model="vocabulary"
+                    :placeholder="$t('set.vocab.placeholder')" @input.debounce.700ms="send('vocab', { vocabulary })"></textarea>
+          <p class="dhint" x-text="$t('set.vocab.hint')"></p>
+        </div>
+      </section>
       </div>
 
       <div class="tpanel" role="tabpanel" id="panel-speakers" aria-labelledby="tab-speakers" tabindex="0" x-show="tab === 'speakers'" x-cloak>

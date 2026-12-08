@@ -568,5 +568,9 @@
   "set.style.custom.desc": "Tell the model exactly how to write it.",
   "set.style.prompt": "Instructions",
   "set.style.prompt.placeholder": "e.g. Write three paragraphs for my manager, then a list of risks.",
-  "set.style.note": "Styles need an AI model. The built-in summary always uses one layout. You can rewrite one meeting in another style from its Summary tab."
+  "set.style.note": "Styles need an AI model. The built-in summary always uses one layout. You can rewrite one meeting in another style from its Summary tab.",
+  "set.vocab.title": "Your vocabulary",
+  "set.vocab.label": "Names and terms, one per line",
+  "set.vocab.placeholder": "e.g.\nEncik Hafizul\nJKR\nMyKad\nPutrajaya",
+  "set.vocab.hint": "Both engines are told how to spell these. It is a hint, not a rule: keep the list to words that really come up, because a long list of rare words can make them appear where they were not said. Applies to new recordings and re-transcribed ones."
 }

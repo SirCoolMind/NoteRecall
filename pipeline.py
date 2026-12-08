@@ -173,9 +173,13 @@ def transcribe(audio: np.ndarray, language: str | None, progress_cb=None, line_c
     PyAV, and its decode_audio breaks on PyAV 19 (dropped `metadata_errors`).
     Returns (segments list, detected language, duration)."""
     model, _ = get_whisper()
+    import config as app_config
+    import vocabulary
+    hotwords = vocabulary.hint(app_config.load().get("vocabulary", "")) or None
     segments, info = model.transcribe(
         audio,
         language=language or None,
+        hotwords=hotwords,      # your vocabulary, in front of every window (see vocabulary.py)
         beam_size=5,
         vad_filter=True,
         # threshold below default 0.5 so quiet / far-from-mic speech still passes

@@ -21,6 +21,10 @@ Not in a numbered version yet.
   like "What was decided about the budget?". Each answer shows the times it
   comes from, and clicking one plays that moment. It needs an AI model (your
   own, or Ollama).
+- **Your vocabulary.** In **Settings → Transcription**, list names, acronyms
+  and terms (one per line), such as "Encik Hafizul" or "JKR". Whisper and
+  Gemini are both told how to spell them. It is a hint, so keep the list to
+  words that really come up.
 - **Correct a transcript.** Fix a line's text in place, give a line or a whole
   turn to another speaker, delete a line, and merge two speakers into one.
   The transcript as it was first written is kept, so you can put one line back

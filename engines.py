@@ -268,8 +268,11 @@ def transcribe_gemini(audio_path: Path, work_dir: Path, language: str | None,
     print(f"[gemini] {duration:.0f}s audio, {len(speech)} speech regions "
           f"-> {len(chunks)} chunk(s)", flush=True)
 
+    import vocabulary
     hint = {"ms": "- The audio is in Malay.",
             "en": "- The audio is in English."}.get(language or "", "")
+    vocab = vocabulary.gemini_line(cfg.get("vocabulary", ""))
+    hint = "\n".join(x for x in (hint, vocab) if x)
     all_segs = []
     for i, ch in enumerate(chunks):
         status_cb("transcribing", 8 + 80 * i / len(chunks))

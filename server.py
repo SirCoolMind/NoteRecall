@@ -441,6 +441,8 @@ def set_config(body: dict):
         allowed["ai_model"] = body["ai_model"].strip()[:200]
     if body.get("summary_style") in (*summarizer.STYLES, "custom"):
         allowed["summary_style"] = body["summary_style"]
+    if isinstance(body.get("vocabulary"), str):
+        allowed["vocabulary"] = body["vocabulary"][:6000]
     if isinstance(body.get("summary_prompt"), str):
         allowed["summary_prompt"] = body["summary_prompt"].strip()[:4000]
     config.save(allowed)

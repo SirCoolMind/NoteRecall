@@ -4,7 +4,7 @@
 
 import { SPEAKER_CHOICES } from "./segmented.js";
 
-const SECTIONS = ["engine", "device", "defaults", "links", "speakers", "spkmodel", "interface", "ai", "style"];
+const SECTIONS = ["engine", "device", "defaults", "links", "speakers", "spkmodel", "interface", "ai", "style", "vocab"];
 const NEMO_STEPS = ["nemo_toolkit", "nemotron_model"];
 const SAVED_VISIBLE_MS = 2500;
 const TEXT_DEBOUNCE_MS = 700;
@@ -50,6 +50,7 @@ export function registerSettings(Alpine) {
     aiProvider: null,       // from /api/status: { kind, model, local } or null
     summaryStyle: "standard",
     summaryPrompt: "",
+    vocabulary: "",         // names and terms, one per line
 
     // per-section save state: idle | saving | saved | error
     sec: Object.fromEntries(SECTIONS.map((s) => [s, { state: "idle", inflight: 0, failed: {}, timer: null }])),
@@ -101,6 +102,7 @@ export function registerSettings(Alpine) {
       this.aiModel = cfg.ai_model || "";
       this.summaryStyle = cfg.summary_style || "standard";
       this.summaryPrompt = cfg.summary_prompt || "";
+      this.vocabulary = cfg.vocabulary || "";
       this.noteKey(cfg);
     },
 
