@@ -122,6 +122,7 @@ class Watcher:
         """Remember everything already in the folder without adding it: used when a folder is
         first chosen, so only recordings saved from now on are taken."""
         with self._lock:
+            self.last_added = []   # those came from the old folder: don't report them for the new one
             status = folder_status(self.get_folder())
             if status["state"] != "ok":
                 return 0

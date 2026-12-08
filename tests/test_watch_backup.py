@@ -57,6 +57,18 @@ def test_choosing_a_folder_leaves_what_is_already_there(tmp_path):
     assert added == ["new.mp3"]
 
 
+
+def test_a_new_folder_does_not_report_the_old_folders_last_file(tmp_path):
+    folder = tmp_path / "in"
+    folder.mkdir()
+    w, added = make_watcher(tmp_path, folder)
+    (folder / "sync.wav").write_bytes(b"x" * 2000)
+    w.scan(); w.scan()
+    assert [a["file"] for a in w.last_added] == ["sync.wav"]
+    w.mark_existing()                     # what Settings calls when the folder changes
+    assert w.last_added == []
+
+
 def test_watch_setting_and_status_route(client, tmp_path):
     folder = tmp_path / "in"
     folder.mkdir()
