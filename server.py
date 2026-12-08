@@ -25,7 +25,6 @@ import installer as installer_mod
 import job_runner
 import linkfetch
 import meeting_store
-import qwen_asr
 import pipeline
 import search as search_mod
 import setup_env
@@ -250,94 +249,24 @@ def _ai_provider_public(cfg: dict) -> dict | None:
     return {k: p[k] for k in ("kind", "model", "local")} if p else None
 
 
-def _is_masked_key(value: str) -> bool:
-    """The browser only ever sees a masked key; a value that still looks masked
-    (or is the "set" placeholder) is that echo coming back, never a real key."""
-    return "…" in value or "•" in value or value.strip().lower() == "set"
-
-
-def _mask(key: str) -> str:
-    return ("…" + key[-4:]) if len(key) > 8 else ("set" if key else "")
-
-
 @app.get("/api/config")
 def get_config():
-    cfg = config.load()
-    key = cfg.pop("gemini_api_key", "") or ""
-    # Never send a key itself back: only whether one exists and its last 4 characters.
-    cfg["has_key"] = bool(key)
-    cfg["gemini_api_key_masked"] = _mask(key)
-    ai_key = cfg.pop("ai_api_key", "") or ""
-    cfg["has_ai_key"] = bool(ai_key)
-    cfg["ai_api_key_masked"] = _mask(ai_key)
-    cfg["ai_url_local"] = llm.is_local_url(cfg.get("ai_url", ""))
-    cfg["has_password"] = bool(cfg.pop("password_hash", ""))
-    cfg.pop("session_secret", None)
-    return cfg
+    return config.public_view()
 
 
 @app.post("/api/config")
 def set_config(body: dict):
-    allowed = {}
-    if body.get("engine") in ("local", "qwen3", "gemini"):
-        allowed["engine"] = body["engine"]
-    if isinstance(body.get("gemini_model"), str) and body["gemini_model"].strip():
-        allowed["gemini_model"] = body["gemini_model"].strip()
-    if body.get("device") in ("auto", "cpu"):
-        allowed["device"] = body["device"]
-    if body.get("whisper_model") in ("large-v3", "medium", "small", "base"):
-        allowed["whisper_model"] = body["whisper_model"]
-    if body.get("qwen_asr_model") in qwen_asr.MODELS:
-        allowed["qwen_asr_model"] = body["qwen_asr_model"]
-    if body.get("diarizer") in ("standard", "nemotron"):
-        allowed["diarizer"] = body["diarizer"]
-    if isinstance(body.get("youtube_links"), bool):
-        allowed["youtube_links"] = body["youtube_links"]
-    if isinstance(body.get("remember_voices"), bool):
-        allowed["remember_voices"] = body["remember_voices"]
-    if body.get("default_language") in ("", "ms", "en"):
-        allowed["default_language"] = body["default_language"]
-    n = body.get("default_speakers")
-    if isinstance(n, str) and n.strip().isdigit():
-        n = int(n.strip())
-    if isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= 8:
-        allowed["default_speakers"] = n
-    # only overwrite a stored key if a new one was actually typed (not the masked echo)
-    for field in ("gemini_api_key", "ai_api_key"):
-        if isinstance(body.get(field), str):
-            typed = body[field].strip()
-            if typed and not _is_masked_key(typed):
-                allowed[field] = typed
-    if body.get("ai_api_key_clear") is True:
-        allowed["ai_api_key"] = ""
-    if isinstance(body.get("ai_enabled"), bool):
-        allowed["ai_enabled"] = body["ai_enabled"]
-    if isinstance(body.get("ai_url"), str):
-        allowed["ai_url"] = llm.normalize_url(body["ai_url"])[:500]
-    if isinstance(body.get("ai_model"), str):
-        allowed["ai_model"] = body["ai_model"].strip()[:200]
-    if body.get("summary_style") in (*summarizer.STYLES, "custom"):
-        allowed["summary_style"] = body["summary_style"]
-    watch_changed = False
-    if isinstance(body.get("watch_folder"), str):
-        folder = body["watch_folder"].strip()[:1000]
-        watch_changed = folder != config.load().get("watch_folder", "")
-        allowed["watch_folder"] = folder
-    if isinstance(body.get("vocabulary"), str):
-        allowed["vocabulary"] = body["vocabulary"][:6000]
-    if isinstance(body.get("summary_prompt"), str):
-        allowed["summary_prompt"] = body["summary_prompt"].strip()[:4000]
-    config.save(allowed)
+    view, watch_changed = config.update(body or {})
     if watch_changed:
         # a newly chosen folder: what is already in it stays put; only recordings saved from now on are taken
         watcher.mark_existing()
-    return get_config()
+    return view
 
 
 @app.post("/api/config/test-gemini")
 def test_gemini(body: dict = None):
     cfg = config.load()
-    key = (body or {}).get("gemini_api_key", "").strip() or cfg.get("gemini_api_key", "")
+    key = config.resolve_secret(body, "gemini_api_key", cfg)
     if not key:
         return {"ok": False, "message": "No API key entered"}
     return engines.test_key(key, cfg.get("gemini_model", "gemini-2.5-flash"))
@@ -349,8 +278,7 @@ def test_ai(body: dict = None):
     body, cfg = body or {}, config.load()
     url = body.get("ai_url") if isinstance(body.get("ai_url"), str) and body["ai_url"].strip() else cfg.get("ai_url", "")
     model = body.get("ai_model") if isinstance(body.get("ai_model"), str) and body["ai_model"].strip() else cfg.get("ai_model", "")
-    typed = body.get("ai_api_key", "")
-    key = typed.strip() if isinstance(typed, str) and typed.strip() and not _is_masked_key(typed) else cfg.get("ai_api_key", "")
+    key = config.resolve_secret(body, "ai_api_key", cfg)
     return llm.test(url, key, model)
 
 
