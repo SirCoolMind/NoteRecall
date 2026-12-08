@@ -3,9 +3,9 @@
 import io
 import pytest
 
-import config
-import meeting_store
-from meeting_store import MeetingBusyError, MeetingNotFoundError, MeetingStore
+from noterecall.system import config
+from noterecall.storage import meeting_store
+from noterecall.storage.meeting_store import MeetingBusyError, MeetingNotFoundError, MeetingStore
 
 
 @pytest.fixture

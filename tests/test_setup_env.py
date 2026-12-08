@@ -1,8 +1,8 @@
 """Direct interface tests for setup_env (check states, canonical URLs, payload)."""
 
-import config
-import installer
-import setup_env
+from noterecall.system import config
+from noterecall.system import installer
+from noterecall.system import setup_env
 
 
 def test_check_state_matches_installer_needed():

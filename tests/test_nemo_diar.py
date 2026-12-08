@@ -5,10 +5,10 @@ a fake: nothing here imports NeMo or PyTorch, or downloads anything."""
 import numpy as np
 import pytest
 
-import config
-import nemo_diar
-import pipeline
-import server
+from noterecall.system import config
+from noterecall.pipeline import nemo_diar
+from noterecall.pipeline import pipeline
+from noterecall import server
 from conftest import wait_for
 
 STANDARD_TURNS = [(0.0, 2.0, 0), (2.0, 4.5, 1)]
@@ -217,7 +217,7 @@ def test_diarize_runs_the_model_in_its_own_process(monkeypatch):
     cannot share a process, so the app never imports torch itself."""
     seen = _fake_worker(monkeypatch, {"turns": [[0.0, 1.5, 0], [1.5, 3.0, 1]]})
     assert nemo_diar.diarize(AUDIO, None) == [(0.0, 1.5, 0), (1.5, 3.0, 1)]
-    assert seen["cmd"][1].endswith("nemo_diar.py") and seen["cmd"][2].endswith(".npy")
+    assert seen["cmd"][1:3] == ["-m", "noterecall.pipeline.nemo_diar"] and seen["cmd"][3].endswith(".npy")
 
 
 def test_worker_errors_keep_their_kind_for_the_fallback_reason(monkeypatch):

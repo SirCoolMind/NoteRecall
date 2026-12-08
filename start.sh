@@ -76,7 +76,7 @@ install_deps() {
 install_deps
 
 # 4. a free port: PORT (8756), or the next one up when something already uses it
-PORT="$("$PY" port.py 2>/dev/null || echo "$PORT")"
+PORT="$("$PY" -m noterecall.system.port 2>/dev/null || echo "$PORT")"
 export PORT
 URL="http://${HOST}:${PORT}"
 

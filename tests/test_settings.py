@@ -2,7 +2,7 @@
 
 import json
 
-import config
+from noterecall.system import config
 
 KEY = "AIzaSyA-fake-test-key-1234567890abcd"
 

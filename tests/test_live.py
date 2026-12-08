@@ -3,7 +3,7 @@ memory only, and gone once the job has finished."""
 
 import numpy as np
 
-import pipeline
+from noterecall.pipeline import pipeline
 from conftest import CANNED_SEGMENTS, wait_for
 
 
@@ -77,7 +77,7 @@ def test_run_job_works_with_a_plain_status_callback(monkeypatch, tmp_path):
 
     monkeypatch.setattr(pipeline, "transcribe", fake_transcribe)
     monkeypatch.setattr(pipeline, "diarize_labeled", lambda *a, **k: ([], "standard"))
-    import config
+    from noterecall.system import config
     monkeypatch.setattr(config, "load", lambda: {"engine": "local"})
     pipeline.run_job(tmp_path / "a.wav", tmp_path, None, None, lambda stage, p: None)
     assert got["line_cb"] is None

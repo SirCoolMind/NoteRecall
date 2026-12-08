@@ -4,9 +4,9 @@ import io
 import json
 import zipfile
 
-import config
-import server
-import watch
+from noterecall.system import config
+from noterecall import server
+from noterecall.storage import watch
 from conftest import make_wav_bytes, wait_for
 from test_corrections import seed
 

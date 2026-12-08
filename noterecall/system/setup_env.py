@@ -10,13 +10,13 @@ import shutil
 import sys
 from pathlib import Path
 
-import ffmpeg_tools
-import installer as installer_mod
-import linkfetch
-import nemo_diar
-import pipeline
-import qwen_asr
-import summarizer
+from noterecall.pipeline import ffmpeg_tools
+from noterecall.system import installer as installer_mod
+from noterecall.pipeline import linkfetch
+from noterecall.pipeline import nemo_diar
+from noterecall.pipeline import pipeline
+from noterecall.pipeline import qwen_asr
+from noterecall.ai import summarizer
 
 # venv paths differ per platform. These must follow the OS the instruction is
 # FOR (the page lets you view either), not the OS the server happens to run on.

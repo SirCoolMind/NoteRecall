@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-import corrections
+from noterecall.storage import corrections
 
 from conftest import CANNED_SEGMENTS, wait_for
 

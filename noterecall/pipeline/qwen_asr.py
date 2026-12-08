@@ -66,7 +66,7 @@ def is_installed() -> bool:
 
 
 def model_cache_dir(model: str):
-    import installer
+    from noterecall.system import installer
     return installer.hf_cache_dir(hf_repo(model))
 
 
@@ -126,7 +126,7 @@ def _load_native(model: str, device: str):
 
 def _load_package(model: str, device: str):
     import torch
-    from qwen_asr import Qwen3ASRModel
+    from noterecall.pipeline.qwen_asr import Qwen3ASRModel
     net = Qwen3ASRModel.from_pretrained(
         model, dtype=torch.bfloat16 if device == "cuda" else torch.float32,
         device_map="cuda:0" if device == "cuda" else "cpu",
@@ -142,7 +142,7 @@ def _load_package(model: str, device: str):
 def load():
     """The model for the configured size and device, loaded once and kept."""
     global _loaded
-    import config
+    from noterecall.system import config
     cfg = config.load()
     model = cfg.get("qwen_asr_model") or DEFAULT_MODEL
     device = _pick_device(cfg.get("device") or "auto")
@@ -152,8 +152,8 @@ def load():
             return _loaded
         unload()
         if device == "cuda":     # one model on the graphics card at a time
-            import nemo_diar
-            import pipeline
+            from noterecall.pipeline import nemo_diar
+            from noterecall.pipeline import pipeline
             nemo_diar.unload(gpu_only=True)
             pipeline._release_whisper_gpu()
         if native_available():
@@ -286,8 +286,8 @@ def batch_size(device: str) -> int:
 def transcribe(audio: np.ndarray, language: str | None, progress_cb=None, line_cb=None):
     """Same contract as pipeline.transcribe: 16 kHz mono float32 in;
     (segments [{start, end, text, speaker: -1}], detected language code, duration) out."""
-    import config
-    import vocabulary
+    from noterecall.system import config
+    from noterecall.pipeline import vocabulary
     duration = len(audio) / SR or 1.0
     model = load()
     prompt = vocabulary.hint(config.load().get("vocabulary", "")) or None

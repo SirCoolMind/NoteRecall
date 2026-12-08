@@ -13,14 +13,14 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-import config
-import corrections
-import linkfetch
-import live as live_mod
-import pipeline
-import summarizer
-import voices as voices_mod
-from meeting_store import MeetingStore
+from noterecall.system import config
+from noterecall.storage import corrections
+from noterecall.pipeline import linkfetch
+from noterecall.pipeline import live as live_mod
+from noterecall.pipeline import pipeline
+from noterecall.ai import summarizer
+from noterecall.storage import voices as voices_mod
+from noterecall.storage.meeting_store import MeetingStore
 
 DOWNLOAD_SHARE = 4   # a link's download fills 0..4 %, just under "converting"
 MAX_LIVE_BODY = live_mod.SR * 2 * 120   # two minutes of audio in one request is plenty

@@ -2,8 +2,8 @@ import wave
 
 import pytest
 
-import ffmpeg_tools
-import server
+from noterecall.pipeline import ffmpeg_tools
+from noterecall import server
 
 
 def test_env_wins(monkeypatch, tmp_path):

@@ -20,7 +20,9 @@ import threading
 import urllib.request
 from pathlib import Path
 
-BASE_DIR = Path(__file__).parent
+from noterecall import ROOT_DIR
+
+BASE_DIR = ROOT_DIR
 
 # Run order: packages first (later steps import them), then the big downloads.
 ORDER = ["core", "faster_whisper", "ctranslate2", "sherpa_onnx", "ffmpeg",
@@ -121,8 +123,8 @@ def step_ctranslate2(report):
 
 def step_ffmpeg(report):
     _pip_install(["imageio-ffmpeg"], report)
-    import ffmpeg_tools
-    import pipeline
+    from noterecall.pipeline import ffmpeg_tools
+    from noterecall.pipeline import pipeline
     pipeline.FFMPEG = ffmpeg_tools.ffmpeg_exe()  # pipeline resolved it at import, before it existed
 
 
@@ -155,7 +157,7 @@ def _dir_size(path: Path) -> int:
 
 
 def step_whisper_model(report):
-    import config
+    from noterecall.system import config
     model = config.load().get("whisper_model", "large-v3")
     from faster_whisper.utils import download_model  # faster-whisper's own downloader
     stop = threading.Event()
@@ -172,7 +174,7 @@ def step_whisper_model(report):
 
 
 def step_seg_model(report):
-    import pipeline
+    from noterecall.pipeline import pipeline
     archive = pipeline.MODELS_DIR / "seg.tar.bz2"
     try:
         _download(SEG_URL, archive, report)
@@ -185,7 +187,7 @@ def step_seg_model(report):
 
 
 def step_emb_model(report):
-    import pipeline
+    from noterecall.pipeline import pipeline
     _download(EMB_URL, pipeline.EMB_MODEL, report)
 
 
@@ -197,7 +199,7 @@ TORCH_CPU_INDEX = "https://download.pytorch.org/whl/cpu"
 def step_nemo_toolkit(report):
     """PyTorch first (CUDA build with an NVIDIA card, CPU build without), so the
     NeMo install does not pull the CPU-only wheel, then requirements-nemo.txt."""
-    import nemo_diar
+    from noterecall.pipeline import nemo_diar
     gpu = nemo_diar.gpu_info()["count"]
     report(None, "PyTorch (" + ("CUDA build, ~2.5 GB" if gpu else "CPU build, ~200 MB") + ")")
     _pip_install(["torch", "--index-url", TORCH_CUDA_INDEX if gpu else TORCH_CPU_INDEX], report)
@@ -207,7 +209,7 @@ def step_nemo_toolkit(report):
 
 def step_nemotron_model(report):
     """The .nemo file straight into models/, not the Hugging Face user cache."""
-    import nemo_diar
+    from noterecall.pipeline import nemo_diar
     from huggingface_hub import hf_hub_download
     stop = threading.Event()
 
@@ -229,7 +231,7 @@ def _ensure_torch(report):
     """PyTorch if it is not there yet: the CUDA build with an NVIDIA card, the CPU build without."""
     if importlib.util.find_spec("torch") is not None:
         return
-    import nemo_diar
+    from noterecall.pipeline import nemo_diar
     gpu = nemo_diar.gpu_info()["count"]
     report(None, "PyTorch (" + ("CUDA build, ~2.5 GB" if gpu else "CPU build, ~200 MB") + ")")
     _pip_install(["torch", "--index-url", TORCH_CUDA_INDEX if gpu else TORCH_CPU_INDEX], report)
@@ -246,8 +248,8 @@ def step_qwen_asr_pkg(report):
 
 def step_qwen_asr_model(report):
     """The chosen Qwen3-ASR checkpoint into the Hugging Face cache (about 4 GB for 1.7B, 2 GB for 0.6B)."""
-    import config
-    import qwen_asr
+    from noterecall.system import config
+    from noterecall.pipeline import qwen_asr
     from huggingface_hub import snapshot_download
     model = config.load().get("qwen_asr_model") or qwen_asr.DEFAULT_MODEL
     stop = threading.Event()

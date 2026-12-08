@@ -5,9 +5,9 @@ import math
 import numpy as np
 import pytest
 
-import config
-import pipeline
-import voices
+from noterecall.system import config
+from noterecall.pipeline import pipeline
+from noterecall.storage import voices
 from conftest import CANNED_SEGMENTS, wait_for
 
 

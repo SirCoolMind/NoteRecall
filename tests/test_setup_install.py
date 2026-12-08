@@ -5,8 +5,8 @@ import threading
 
 import pytest
 
-import installer
-import server
+from noterecall.system import installer
+from noterecall import server
 from conftest import wait_for
 
 LOCAL_IDS = ("core", "faster_whisper", "ctranslate2", "sherpa_onnx", "ffmpeg",

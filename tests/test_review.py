@@ -1,7 +1,7 @@
 """Review tools behind the meeting view: renamed speakers reach every export, and the overflow
 actions (re-detect with a count, regenerate summary, delete) use the existing endpoints."""
 
-import pipeline
+from noterecall.pipeline import pipeline
 
 from conftest import wait_for
 

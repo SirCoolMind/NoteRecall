@@ -30,7 +30,7 @@ from pathlib import Path
 
 import requests
 
-import ffmpeg_tools
+from noterecall.pipeline import ffmpeg_tools
 
 API_BASE = "https://generativelanguage.googleapis.com"
 
@@ -273,7 +273,7 @@ def transcribe_gemini(audio_path: Path, wav_path: Path, work_dir: Path, language
     print(f"[gemini] {duration:.0f}s audio, {len(speech)} speech regions "
           f"-> {len(chunks)} chunk(s)", flush=True)
 
-    import vocabulary
+    from noterecall.pipeline import vocabulary
     hint = {"ms": "- The audio is in Malay.",
             "en": "- The audio is in English."}.get(language or "", "")
     vocab = vocabulary.gemini_line(cfg.get("vocabulary", ""))

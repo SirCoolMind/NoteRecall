@@ -9,7 +9,9 @@ import os
 import time
 from pathlib import Path
 
-CONFIG_PATH = Path(__file__).parent / "config.json"
+from noterecall import ROOT_DIR
+
+CONFIG_PATH = ROOT_DIR / "config.json"
 
 ENGINES = ("local", "qwen3", "gemini")
 DEVICES = ("auto", "cpu")
@@ -91,7 +93,7 @@ def resolve_secret(body: dict | None, field: str, cfg: dict | None = None) -> st
 
 def public_view() -> dict:
     """Config safe to return to the browser: secrets stripped and masked."""
-    import llm
+    from noterecall.ai import llm
     cfg = load()
     key = cfg.pop("gemini_api_key", "") or ""
     cfg["has_key"] = bool(key)
@@ -107,9 +109,9 @@ def public_view() -> dict:
 
 def update(body: dict) -> tuple[dict, bool]:
     """Validate and persist a settings patch. Returns (public_view, watch_folder_changed)."""
-    import llm
-    import qwen_asr
-    import summarizer
+    from noterecall.ai import llm
+    from noterecall.pipeline import qwen_asr
+    from noterecall.ai import summarizer
 
     allowed = {}
     if body.get("engine") in ENGINES:

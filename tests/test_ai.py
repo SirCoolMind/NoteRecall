@@ -4,10 +4,10 @@ import json
 
 import pytest
 
-import ask
-import config
-import llm
-import summarizer
+from noterecall.ai import ask
+from noterecall.system import config
+from noterecall.ai import llm
+from noterecall.ai import summarizer
 from conftest import CANNED_SEGMENTS, wait_for
 
 

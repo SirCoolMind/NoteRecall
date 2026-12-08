@@ -1,6 +1,6 @@
 import socket
 
-import port
+from noterecall.system import port
 
 
 def _hold(p):

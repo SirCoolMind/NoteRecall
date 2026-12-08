@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-import auth
-import config
+from noterecall.system import auth
+from noterecall.system import config
 
 TEST_PW = "test-" + "pass-001"
 TEST_PW_NEW = "test-" + "pass-002"
@@ -80,7 +80,7 @@ def test_too_many_wrong_passwords_lock_out(client):
 
 
 def auth_throttle_reset(client):
-    import server
+    from noterecall import server
     server.throttle = auth.Throttle()
 
 

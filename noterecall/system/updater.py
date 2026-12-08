@@ -23,7 +23,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from version import read_version
+from noterecall.system.version import read_version
 
 REPO_SLUG = "SirCoolMind/NoteRecall"
 REPO_URL = f"https://github.com/{REPO_SLUG}"

@@ -8,8 +8,8 @@ The model writes in one of several styles (STYLES), or follows your own instruct
 import re
 from collections import Counter
 
-import llm
-import timing
+from noterecall.ai import llm
+from noterecall.pipeline import timing
 
 ollama_model = llm.ollama_model   # kept for callers that ask what Ollama has
 
@@ -183,7 +183,7 @@ def summarize(segments: list[dict], speaker_names: dict, style: str | None = Non
     """Returns (summary_markdown, engine_name). style/custom default to the settings.
     When the AI model fails, the built-in summary comes back instead, and `report` (if given)
     receives {"error": reason, "model": engine name} so the caller can say so."""
-    import config
+    from noterecall.system import config
     cfg = config.load()
     style = style if style in STYLES or style == "custom" else cfg.get("summary_style", DEFAULT_STYLE)
     custom = custom if custom is not None else cfg.get("summary_prompt", "")

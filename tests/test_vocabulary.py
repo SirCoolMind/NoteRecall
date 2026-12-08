@@ -1,6 +1,6 @@
 """Your vocabulary: parsing the list, the hint Whisper gets, the Gemini prompt line, and saving it."""
 
-import vocabulary
+from noterecall.pipeline import vocabulary
 
 
 def test_terms_split_tidy_and_dedupe():

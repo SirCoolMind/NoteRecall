@@ -1,6 +1,6 @@
 """Direct interface tests for deep config.py (no HTTP server)."""
 
-import config
+from noterecall.system import config
 
 
 def test_update_validates_masks_and_preserves_secrets(tmp_path, monkeypatch):

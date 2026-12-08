@@ -2,7 +2,7 @@
 
 import json
 
-import search
+from noterecall.storage import search
 
 from conftest import wait_for
 from test_corrections import seed

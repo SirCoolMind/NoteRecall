@@ -112,7 +112,7 @@ def fetch(url: str, dest_dir, progress=None) -> dict:
     if not available():
         raise LinkError("not_installed")
     import yt_dlp
-    import ffmpeg_tools
+    from noterecall.pipeline import ffmpeg_tools
 
     dest = Path(dest_dir)
     for old in dest.glob("audio.*"):     # a half-finished earlier try

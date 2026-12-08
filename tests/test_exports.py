@@ -4,7 +4,7 @@ import io
 import zipfile
 from xml.dom import minidom
 
-import exports
+from noterecall.storage import exports
 from test_corrections import seed
 
 SUMMARY = """## Ringkasan / Overview

@@ -2,7 +2,7 @@
 
 import pytest
 
-import auth
+from noterecall.system import auth
 from test_e2e import browser_page, live_server  # noqa: F401  (fixtures)
 from test_e2e import expect
 

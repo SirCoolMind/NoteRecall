@@ -7,8 +7,8 @@ answer can be checked by ear.
 
 import re
 
-import llm
-import summarizer
+from noterecall.ai import llm
+from noterecall.ai import summarizer
 
 MAX_QUESTION = 1000
 MAX_HISTORY = 6     # earlier question/answer pairs kept for follow-up questions

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-import server
+from noterecall import server
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # CUDA provider fails with Error 1114 and speaker detection falls back to CPU.
 SCRIPT = r"""
 import sys; sys.path.insert(0, {root!r})
-import numpy as np, pipeline as pl, sherpa_onnx
+import numpy as np, sherpa_onnx
+from noterecall.pipeline import pipeline as pl
 pl._setup_cuda_dlls()
 from faster_whisper.vad import get_speech_timestamps, VadOptions
 get_speech_timestamps(np.zeros(16000, dtype=np.float32), VadOptions())

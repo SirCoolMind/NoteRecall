@@ -3,8 +3,8 @@ The download is always faked here; nothing in these tests reaches the network.""
 
 import pytest
 
-import linkfetch
-import server
+from noterecall.pipeline import linkfetch
+from noterecall import server
 from conftest import CANNED_SEGMENTS, make_wav_bytes, wait_for
 
 URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
@@ -225,7 +225,7 @@ def test_transcribing_again_does_not_download_again(client, links_on, fake_fetch
 
 
 def test_a_pipeline_error_after_a_good_download_has_no_link_code(client, links_on, fake_fetch, monkeypatch):
-    import pipeline
+    from noterecall.pipeline import pipeline
 
     def boom(*a, **k):
         raise RuntimeError("decoder fell over")
@@ -240,8 +240,8 @@ def test_a_pipeline_error_after_a_good_download_has_no_link_code(client, links_o
 # ---------------------------------------------------------------- the downloader is an optional install
 
 def test_downloader_is_an_optional_check_with_an_install_step(client):
-    import config
-    import installer
+    from noterecall.system import config
+    from noterecall.system import installer
 
     check = next(c for c in server._evaluate(config.load())["checks"] if c["id"] == "yt_dlp")
     assert check["req"] == "optional" and check["auto"] is True
@@ -250,7 +250,7 @@ def test_downloader_is_an_optional_check_with_an_install_step(client):
 
 
 def test_install_step_upgrades_so_it_is_also_the_fix(monkeypatch):
-    import installer
+    from noterecall.system import installer
 
     ran = []
     monkeypatch.setattr(installer, "_pip_install", lambda args, report: ran.append(args))

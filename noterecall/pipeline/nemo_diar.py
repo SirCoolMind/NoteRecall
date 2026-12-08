@@ -12,7 +12,9 @@ from pathlib import Path
 
 import numpy as np
 
-BASE_DIR = Path(__file__).parent
+from noterecall import ROOT_DIR
+
+BASE_DIR = ROOT_DIR
 REPO_ID = "nvidia/Nemotron-3-Diarization"
 MODEL_FILENAME = "Nemotron-3-Diarization.nemo"
 MODEL_DIR = BASE_DIR / "models" / "nemotron-3-diarization"
@@ -76,7 +78,7 @@ def gate(gpu_count: int, vram_mb, os_name: str, driver=None) -> dict:
 # ---------------------------------------------------------------- model
 
 def _device() -> str:
-    import config
+    from noterecall.system import config
     import torch
     if config.load().get("device") != "cpu" and torch.cuda.is_available():
         return "cuda"
@@ -210,7 +212,7 @@ def diarize(audio: np.ndarray, num_speakers, progress_cb=None) -> list:
         src, dst = Path(tmp) / "audio.npy", Path(tmp) / "turns.json"
         np.save(src, np.ascontiguousarray(audio, dtype=np.float32))
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        r = subprocess.run([sys.executable, str(BASE_DIR / "nemo_diar.py"), str(src), str(dst)],
+        r = subprocess.run([sys.executable, "-m", "noterecall.pipeline.nemo_diar", str(src), str(dst)],
                            cwd=BASE_DIR, capture_output=True, text=True, encoding="utf-8",
                            errors="replace", creationflags=flags)
         out = json.loads(dst.read_text(encoding="utf-8")) if dst.exists() else {}

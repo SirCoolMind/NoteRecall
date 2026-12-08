@@ -5,9 +5,9 @@ import wave
 
 import numpy as np
 
-import compare
-import live
-import server
+from noterecall.pipeline import compare
+from noterecall.pipeline import live
+from noterecall import server
 from conftest import wait_for
 
 SR = live.SR

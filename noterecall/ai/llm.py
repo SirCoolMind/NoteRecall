@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 import requests
 
-import config
+from noterecall.system import config
 
 OLLAMA_URL = "http://localhost:11434"
 # tried in order; first one that exists locally is used

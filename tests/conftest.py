@@ -11,10 +11,10 @@ import wave
 import pytest
 from fastapi.testclient import TestClient
 
-import config
-import pipeline
-import server
-import summarizer
+from noterecall.system import config
+from noterecall.pipeline import pipeline
+from noterecall import server
+from noterecall.ai import summarizer
 
 CANNED_SEGMENTS = [
     {"start": 0.0, "end": 2.0, "speaker": 0, "text": "Selamat pagi semua."},

@@ -60,7 +60,7 @@ def test_link_field_is_hidden_until_turned_on_then_adds_a_meeting(live_server, b
 
 
 def test_link_field_and_errors_in_malay(live_server, browser_page, fake_fetch, client):  # noqa: F811
-    import linkfetch
+    from noterecall.pipeline import linkfetch
 
     client.post("/api/config", json={"youtube_links": True})
     fake_fetch.error = linkfetch.LinkError("unavailable", "raw text nobody should see")

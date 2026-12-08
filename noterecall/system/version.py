@@ -2,8 +2,10 @@
 
 from pathlib import Path
 
+from noterecall import ROOT_DIR
 
-def read_version(base_dir: Path = Path(__file__).parent) -> str:
+
+def read_version(base_dir: Path = ROOT_DIR) -> str:
     try:
         text = (Path(base_dir) / "VERSION").read_text(encoding="utf-8").strip()
     except OSError:

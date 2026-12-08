@@ -3,9 +3,9 @@ timing.py cuts such a line's end back; ordinary lines are never touched."""
 
 import numpy as np
 
-import pipeline
-import summarizer
-import timing
+from noterecall.pipeline import pipeline
+from noterecall.ai import summarizer
+from noterecall.pipeline import timing
 from test_corrections import seed
 
 

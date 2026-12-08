@@ -4,11 +4,11 @@ a fake: nothing is downloaded and no graphics card is needed."""
 import numpy as np
 import pytest
 
-import config
-import installer
-import pipeline
-import qwen_asr
-import server
+from noterecall.system import config
+from noterecall.system import installer
+from noterecall.pipeline import pipeline
+from noterecall.pipeline import qwen_asr
+from noterecall import server
 
 SR = qwen_asr.SR
 
@@ -186,7 +186,7 @@ def test_qwen_leaves_the_card_before_nemotron(monkeypatch):
 
 
 def test_loading_on_the_card_moves_the_others_off(cfg_file, monkeypatch):
-    import nemo_diar
+    from noterecall.pipeline import nemo_diar
     freed = []
     monkeypatch.setattr(qwen_asr, "_loaded", None)
     monkeypatch.setattr(qwen_asr, "_pick_device", lambda setting: "cuda")

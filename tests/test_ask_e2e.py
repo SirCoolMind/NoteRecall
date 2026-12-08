@@ -3,8 +3,8 @@ and without a model the tab says how to set one up."""
 
 import pytest
 
-import config
-import llm
+from noterecall.system import config
+from noterecall.ai import llm
 from conftest import make_wav_bytes
 from test_corrections import seed
 from test_e2e import browser_page, live_server  # noqa: F401  (fixtures)

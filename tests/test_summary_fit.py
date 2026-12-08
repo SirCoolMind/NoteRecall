@@ -3,9 +3,9 @@ own error, remembered, and the transcript is summarized in parts. And Rewrite sa
 
 import pytest
 
-import config
-import llm
-import summarizer
+from noterecall.system import config
+from noterecall.ai import llm
+from noterecall.ai import summarizer
 from conftest import wait_for
 from test_e2e import expect, live_server, browser_page  # noqa: F401
 

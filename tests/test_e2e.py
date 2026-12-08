@@ -10,7 +10,7 @@ import threading
 
 import pytest
 
-import server
+from noterecall import server
 from conftest import CANNED_SEGMENTS, make_wav_bytes
 
 pytestmark = pytest.mark.e2e

@@ -14,12 +14,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-import config
-import corrections
-import linkfetch
-import live as live_mod
-import summarizer
-import voices as voices_mod
+from noterecall.system import config
+from noterecall.storage import corrections
+from noterecall.pipeline import linkfetch
+from noterecall.pipeline import live as live_mod
+from noterecall.ai import summarizer
+from noterecall.storage import voices as voices_mod
 
 USER_FIELDS = ("title", "speaker_names", "tags")  # editable by the user at any time
 MAX_TAGS, MAX_TAG_CHARS = 12, 30

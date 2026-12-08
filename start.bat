@@ -91,7 +91,7 @@ del "models\seg.tar.bz2" >nul 2>&1
 :models_done
 
 REM 4. a free port: PORT (8756), or the next one up when something already uses it
-for /f "delims=" %%p in ('%PY% port.py') do set "PORT=%%p"
+for /f "delims=" %%p in ('%PY% -m noterecall.system.port') do set "PORT=%%p"
 set "URL=http://%HOST%:%PORT%"
 
 REM start the server; open the browser once it responds (only the first time:

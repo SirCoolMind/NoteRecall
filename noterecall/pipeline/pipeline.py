@@ -11,10 +11,11 @@ from pathlib import Path
 
 import numpy as np
 
-import ffmpeg_tools
-import timing
+from noterecall import ROOT_DIR
+from noterecall.pipeline import ffmpeg_tools
+from noterecall.pipeline import timing
 
-BASE_DIR = Path(__file__).parent
+BASE_DIR = ROOT_DIR
 MODELS_DIR = BASE_DIR / "models"
 FFMPEG = ffmpeg_tools.ffmpeg_exe()
 
@@ -114,7 +115,7 @@ def get_whisper():
 
 def _load_whisper():
     global _whisper_model, _whisper_device, _whisper_key
-    import config as appconfig
+    from noterecall.system import config as appconfig
     cfg = appconfig.load()
     model_name = cfg.get("whisper_model") or "large-v3"
     device = cfg.get("device") or "auto"
@@ -179,8 +180,8 @@ def transcribe(audio: np.ndarray, language: str | None, progress_cb=None, line_c
     PyAV, and its decode_audio breaks on PyAV 19 (dropped `metadata_errors`).
     Returns (segments list, detected language, duration)."""
     model, _ = get_whisper()
-    import config as app_config
-    import vocabulary
+    from noterecall.system import config as app_config
+    from noterecall.pipeline import vocabulary
     hotwords = vocabulary.hint(app_config.load().get("vocabulary", "")) or None
     segments, info = model.transcribe(
         audio,
@@ -213,7 +214,7 @@ def transcribe(audio: np.ndarray, language: str | None, progress_cb=None, line_c
 def diarize(audio: np.ndarray, num_speakers: int | None, progress_cb=None):
     """Return list of (start, end, speaker_int) turns."""
     import sherpa_onnx
-    import config as app_config
+    from noterecall.system import config as app_config
 
     def build(emb_provider):
         return sherpa_onnx.OfflineSpeakerDiarization(sherpa_onnx.OfflineSpeakerDiarizationConfig(
@@ -277,10 +278,10 @@ def release_gpu(except_engine: str | None = None):
     if except_engine != "whisper" and _whisper_model is not None and str(_whisper_device).startswith("cuda"):
         unload_whisper()
     if except_engine != "qwen3":
-        import qwen_asr
+        from noterecall.pipeline import qwen_asr
         qwen_asr.unload(gpu_only=True)
     if except_engine != "nemotron":
-        import nemo_diar
+        from noterecall.pipeline import nemo_diar
         nemo_diar.unload(gpu_only=True)
 
 
@@ -292,7 +293,7 @@ def _release_whisper_gpu():
 def loaded_device(engine: str | None = None) -> str:
     """Human-readable active compute device for status reporting."""
     if engine == "qwen3":
-        import qwen_asr
+        from noterecall.pipeline import qwen_asr
         return qwen_asr.loaded_device() or "not loaded yet"
     return _whisper_device or "not loaded yet"
 
@@ -322,11 +323,11 @@ def diarize_with_meta(audio: np.ndarray, num_speakers: int | None, progress_cb=N
     """Diarize honouring the 'diarizer' setting. Returns (turns, label, fallback).
     Never raises because of Nemotron: any failure falls back to the standard diarizer."""
     global last_fallback
-    import config as appconfig
+    from noterecall.system import config as appconfig
     fallback = None
     label = "standard"
     if appconfig.load().get("diarizer") == "nemotron":
-        import nemo_diar
+        from noterecall.pipeline import nemo_diar
         if (num_speakers or 0) > nemo_diar.MAX_SPEAKERS:
             label = "standard (over 8 speakers)"
             fallback = {"code": "over_8", "detail": f"{num_speakers} speakers asked for"}
@@ -379,11 +380,11 @@ def voiceprints(audio: np.ndarray, segments: list) -> dict:
     """One voiceprint per speaker for recognising them in later meetings (voices.py), keyed by
     raw cluster id. Only when "Recognise speakers" is on; {} when off or on any failure, because
     it must never cost a meeting its transcript. Runs on the CPU: a few dozen short clips."""
-    import config as app_config
+    from noterecall.system import config as app_config
     if not app_config.load().get("remember_voices") or not EMB_MODEL.exists():
         return {}
     try:
-        import voices
+        from noterecall.storage import voices
         return voices.speaker_voiceprints(audio, segments, voices.make_extractor(EMB_MODEL, "cpu", DIAR_THREADS))
     except Exception as e:
         print(f"[pipeline] voiceprints skipped: {e}", flush=True)
@@ -406,7 +407,7 @@ def transcriber(cfg: dict):
     """The local speech-to-text for the configured engine: Qwen3-ASR for "qwen3", else Whisper.
     Both take (audio, language, progress_cb, line_cb) and return (segments, language, duration)."""
     if cfg.get("engine") == "qwen3":
-        import qwen_asr
+        from noterecall.pipeline import qwen_asr
         return qwen_asr.transcribe
     return transcribe
 
@@ -415,7 +416,7 @@ def transcribe_live(audio: np.ndarray, language: str | None):
     """One chunk of a recording in progress (live.py): the same engine and settings as the
     full transcript (Qwen3-ASR when chosen, otherwise Whisper; Gemini drafts with Whisper),
     so the comparison afterwards shows what the whole recording adds."""
-    import config
+    from noterecall.system import config
     segments, lang, _ = transcriber(config.load())(audio, language)
     return segments, lang
 
@@ -424,14 +425,14 @@ def run_job(audio_path: Path, work_dir: Path, language: str | None,
             num_speakers: int | None, status_cb):
     """Full pipeline: audio prep -> transcriber adapter -> diarizer seam -> voiceprints.
     Engine is chosen from config.json: 'local' (Whisper), 'qwen3', or 'gemini'."""
-    import config
+    from noterecall.system import config
     cfg = config.load()
     wav = work_dir / "audio16k.wav"
     status_cb("converting", 2)
     convert_to_wav(audio_path, wav)
 
     if cfg.get("engine") == "gemini":
-        import engines
+        from noterecall.pipeline import engines
         gem = engines.transcribe_gemini(audio_path, wav, work_dir, language, cfg, FFMPEG, status_cb)
         segments = gem["segments"]
         status_cb("diarizing", 88)

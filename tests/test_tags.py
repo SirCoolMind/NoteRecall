@@ -1,6 +1,6 @@
 """Tags on meetings: cleaned on save, listed by use, kept through processing."""
 
-import server
+from noterecall import server
 from conftest import wait_for
 from test_corrections import seed
 

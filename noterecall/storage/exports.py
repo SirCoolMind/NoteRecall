@@ -11,7 +11,7 @@ import zipfile
 from html import escape as html_escape
 from xml.sax.saxutils import escape as xml_escape
 
-import timing
+from noterecall.pipeline import timing
 
 EXPORT_LABELS = {
     "en": {"summary": "Summary", "transcript": "Transcript", "min": "min"},

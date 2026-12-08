@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-import server
-import updater
+from noterecall import server
+from noterecall.system import updater
 from conftest import wait_for
 
 GIT = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
