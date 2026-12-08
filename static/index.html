@@ -582,8 +582,9 @@
                 </div>
 
                 <div class="split" @keydown.escape.stop="closeMenu(true)" @click.outside="closeMenu(false)">
-                  <a class="split__main" :href="exportHref" download>
-                    <span x-icon="'download'"></span><span x-text="$t('dl.button', { fmt: format })"></span>
+                  <a class="split__main" :href="exportHref" :download="format === 'pdf' ? null : ''"
+                     :target="format === 'pdf' ? '_blank' : null" :rel="format === 'pdf' ? 'noopener' : null">
+                    <span x-icon="format === 'pdf' ? 'printer' : 'download'"></span><span x-text="format === 'pdf' ? $t('dl.button_pdf') : $t('dl.button', { fmt: format })"></span>
                   </a>
                   <button type="button" class="split__more" x-ref="menuBtn" aria-haspopup="menu" :aria-expanded="menuOpen"
                           :aria-label="$t('dl.formats')" :title="$t('dl.formats')" @click="toggleMenu()">

@@ -25,6 +25,9 @@ Not in a numbered version yet.
   and terms (one per line), such as "Encik Hafizul" or "JKR". Whisper and
   Gemini are both told how to spell them. It is a hint, so keep the list to
   words that really come up.
+- **More downloads.** A Word document (.docx) with the summary and the
+  transcript, a printable page to print or save as PDF, and web subtitles
+  (.vtt) with speaker names. Headings follow the interface language.
 - **Correct a transcript.** Fix a line's text in place, give a line or a whole
   turn to another speaker, delete a line, and merge two speakers into one.
   The transcript as it was first written is kept, so you can put one line back

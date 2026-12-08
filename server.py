@@ -17,7 +17,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import config
@@ -33,6 +33,7 @@ import search as search_mod
 import summarizer
 import llm
 import ask as ask_mod
+import exports as exports_mod
 import updater as updater_mod
 from version import __version__
 
@@ -1211,13 +1212,39 @@ def _fmt_ts(sec: float, srt=False) -> str:
     return f"{h:02d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
 
 
+_EXPORT_LABELS = {
+    "en": {"summary": "Summary", "transcript": "Transcript", "min": "min"},
+    "ms": {"summary": "Ringkasan", "transcript": "Transkrip", "min": "min"},
+}
+
+
 @app.get("/api/meetings/{mid}/export")
-def export(mid: str, format: str = "txt"):
+def export(mid: str, format: str = "txt", lang: str = "en", print: int = 0):
     meta = read_meta(mid)
     segs = read_transcript(mid)
     summary_p = DATA_DIR / mid / "summary.md"
     summary = summary_p.read_text(encoding="utf-8") if summary_p.exists() else ""
     title = meta["title"]
+    safe = "".join(c if c.isalnum() or c in " -_" else "_" for c in title)[:60]
+
+    if format in ("docx", "html", "vtt"):
+        labels = _EXPORT_LABELS.get(lang, _EXPORT_LABELS["en"])
+        label = lambda spk: speaker_label(meta, spk)  # noqa: E731
+        when = meta["created"].replace("T", " ")[:16]
+        subtitle = f"{when} · {meta.get('duration', 0) / 60:.0f} {labels['min']}"
+        lines = [(exports_mod.clock(s["start"]), label(s["speaker"]), s["text"]) for s in segs]
+        if format == "vtt":
+            return PlainTextResponse(exports_mod.vtt(segs, label), media_type="text/vtt; charset=utf-8", headers={
+                "Content-Disposition": f'attachment; filename="{safe}.vtt"'})
+        if format == "docx":
+            data = exports_mod.docx(title, subtitle, summary, lines, labels)
+            return Response(data, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                            headers={"Content-Disposition": f'attachment; filename="{safe}.docx"'})
+        page = exports_mod.html(title, subtitle, summary, lines, labels, lang if lang in _EXPORT_LABELS else "en",
+                                auto_print=bool(print))
+        # print=1 opens it in a tab to print; otherwise it is a file to keep
+        headers = {} if print else {"Content-Disposition": f'attachment; filename="{safe}.html"'}
+        return HTMLResponse(page, headers=headers)
 
     if format == "srt":
         lines = []
@@ -1238,7 +1265,6 @@ def export(mid: str, format: str = "txt"):
             lines.append(f"[{_fmt_ts(s['start'])}] {speaker_label(meta, s['speaker'])}: {s['text']}")
         body, ext = "\n".join(lines), "txt"
 
-    safe = "".join(c if c.isalnum() or c in " -_" else "_" for c in title)[:60]
     return PlainTextResponse(body, headers={
         "Content-Disposition": f'attachment; filename="{safe}.{ext}"'})
 

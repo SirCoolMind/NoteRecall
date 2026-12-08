@@ -993,7 +993,11 @@ export function registerMeeting(Alpine) {
       },
 
       // ------------------------------------------------------------ download
-      get exportHref() { return `/api/meetings/${this.id}/export?format=${this.format}`; },
+      get exportHref() {
+        const lang = Alpine.store("i18n").lang === "ms" ? "ms" : "en";
+        const fmt = this.format === "pdf" ? "html&print=1" : this.format;
+        return `/api/meetings/${this.id}/export?format=${fmt}&lang=${lang}`;
+      },
       toggleMenu() {
         this.menuOpen = !this.menuOpen;
         if (this.menuOpen) this.$nextTick(() => this.$refs.menu.querySelector("[aria-checked=true]")?.focus());

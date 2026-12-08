@@ -572,5 +572,9 @@
   "set.vocab.title": "Your vocabulary",
   "set.vocab.label": "Names and terms, one per line",
   "set.vocab.placeholder": "e.g.\nEncik Hafizul\nJKR\nMyKad\nPutrajaya",
-  "set.vocab.hint": "Both engines are told how to spell these. It is a hint, not a rule: keep the list to words that really come up, because a long list of rare words can make them appear where they were not said. Applies to new recordings and re-transcribed ones."
+  "set.vocab.hint": "Both engines are told how to spell these. It is a hint, not a rule: keep the list to words that really come up, because a long list of rare words can make them appear where they were not said. Applies to new recordings and re-transcribed ones.",
+  "dl.button_pdf": "Print / PDF",
+  "dl.format.docx": "Word document (.docx)",
+  "dl.format.pdf": "Print or save as PDF",
+  "dl.format.vtt": "Web subtitles (.vtt)"
 }

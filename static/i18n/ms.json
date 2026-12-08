@@ -572,5 +572,9 @@
   "set.vocab.title": "Perbendaharaan kata anda",
   "set.vocab.label": "Nama dan istilah, satu setiap baris",
   "set.vocab.placeholder": "cth.\nEncik Hafizul\nJKR\nMyKad\nPutrajaya",
-  "set.vocab.hint": "Kedua-dua enjin diberitahu cara mengeja perkataan ini. Ia petunjuk, bukan peraturan: hadkan senarai kepada perkataan yang benar-benar disebut, kerana senarai panjang perkataan jarang boleh membuatkannya muncul walaupun tidak disebut. Terpakai pada rakaman baharu dan yang ditranskrip semula."
+  "set.vocab.hint": "Kedua-dua enjin diberitahu cara mengeja perkataan ini. Ia petunjuk, bukan peraturan: hadkan senarai kepada perkataan yang benar-benar disebut, kerana senarai panjang perkataan jarang boleh membuatkannya muncul walaupun tidak disebut. Terpakai pada rakaman baharu dan yang ditranskrip semula.",
+  "dl.button_pdf": "Cetak / PDF",
+  "dl.format.docx": "Dokumen Word (.docx)",
+  "dl.format.pdf": "Cetak atau simpan sebagai PDF",
+  "dl.format.vtt": "Sari kata web (.vtt)"
 }
