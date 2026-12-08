@@ -16,8 +16,8 @@ from datetime import datetime
 from pathlib import Path
 
 import uvicorn
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import config
@@ -36,6 +36,7 @@ import ask as ask_mod
 import exports as exports_mod
 import watch as watch_mod
 import backup as backup_mod
+import auth as auth_mod
 import updater as updater_mod
 from version import __version__
 
@@ -347,6 +348,84 @@ async def lifespan(_app):
 app.router.lifespan_context = lifespan
 
 
+# ---------------------------------------------------------------- optional password (auth.py)
+
+throttle = auth_mod.Throttle()
+
+
+@app.middleware("http")
+async def require_sign_in(request: Request, call_next):
+    """With a password set, everything but the sign-in page needs the session cookie."""
+    cfg = config.load()
+    if not cfg.get("password_hash") or auth_mod.is_open(request.url.path):
+        return await call_next(request)
+    if auth_mod.valid_session(request.cookies.get(auth_mod.COOKIE), cfg.get("session_secret", "")):
+        return await call_next(request)
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"detail": "sign_in"}, status_code=401)
+    return RedirectResponse("/login", status_code=303)
+
+
+def _set_session(response: Response, request: Request, secret: str):
+    https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    response.set_cookie(auth_mod.COOKIE, auth_mod.session_token(secret), max_age=auth_mod.COOKIE_DAYS * 86400,
+                        httponly=True, samesite="lax", secure=https, path="/")
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page():
+    if not config.load().get("password_hash"):
+        return RedirectResponse("/", status_code=303)
+    return HTMLResponse(auth_mod.LOGIN_PAGE, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/login")
+def login(request: Request, body: dict):
+    cfg = config.load()
+    if not cfg.get("password_hash"):
+        return {"ok": True}
+    who = request.client.host if request.client else "?"
+    if throttle.locked_for(who):
+        raise HTTPException(429, "locked")
+    if not auth_mod.check_password(str((body or {}).get("password", "")), cfg["password_hash"]):
+        time.sleep(auth_mod.FAIL_DELAY)
+        throttle.failed(who)
+        raise HTTPException(401, "wrong_password")
+    throttle.succeeded(who)
+    response = JSONResponse({"ok": True})
+    _set_session(response, request, cfg["session_secret"])
+    return response
+
+
+@app.post("/api/logout")
+def logout():
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(auth_mod.COOKIE, path="/")
+    return response
+
+
+@app.post("/api/config/password")
+def set_password(request: Request, body: dict):
+    """{current, new}: set, change or (new empty) remove the password. The current one is needed
+    whenever one is set. Every other browser is signed out; this one stays signed in."""
+    body, cfg = body or {}, config.load()
+    current, new = str(body.get("current", "")), str(body.get("new", ""))
+    if cfg.get("password_hash") and not auth_mod.check_password(current, cfg["password_hash"]):
+        time.sleep(auth_mod.FAIL_DELAY)
+        raise HTTPException(403, "wrong_password")
+    if new and len(new) < auth_mod.MIN_LENGTH:
+        raise HTTPException(400, "too_short")
+    import secrets
+    secret = secrets.token_hex(32)
+    config.save({"password_hash": auth_mod.hash_password(new) if new else "", "session_secret": secret if new else ""})
+    response = JSONResponse({"has_password": bool(new)})
+    if new:
+        _set_session(response, request, secret)
+    else:
+        response.delete_cookie(auth_mod.COOKIE, path="/")
+    return response
+
+
 # ---------------------------------------------------------------- api
 
 # Vendored CSS, JS, fonts, icons and i18n dictionaries (no CDN, works offline).
@@ -421,6 +500,8 @@ def get_config():
     cfg["has_ai_key"] = bool(ai_key)
     cfg["ai_api_key_masked"] = _mask(ai_key)
     cfg["ai_url_local"] = llm.is_local_url(cfg.get("ai_url", ""))
+    cfg["has_password"] = bool(cfg.pop("password_hash", ""))
+    cfg.pop("session_secret", None)
     return cfg
 
 

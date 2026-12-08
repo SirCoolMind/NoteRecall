@@ -45,6 +45,11 @@ Not in a numbered version yet.
 - **Backup and restore.** Download one meeting as a .zip from its menu, or
   everything from **Settings → General → Backup**. Restoring adds the meetings
   in a backup as new ones and never overwrites anything.
+- **Optional password.** For when NoteRecall runs where others can reach it,
+  such as behind nginx. Set it in **Settings → General → Password**; every
+  browser then signs in once on a small sign-in page. Changing or removing it
+  signs other browsers out. Off by default. If you forget it, delete the
+  `password_hash` line from `config.json` and restart.
 - **Correct a transcript.** Fix a line's text in place, give a line or a whole
   turn to another speaker, delete a line, and merge two speakers into one.
   The transcript as it was first written is kept, so you can put one line back

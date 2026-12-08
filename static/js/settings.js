@@ -56,6 +56,9 @@ export function registerSettings(Alpine) {
     watchFolder: "",
     watchInfo: null,        // from /api/watch: { state, path, last_added, every }
     restoring: false,
+    hasPassword: false,
+    pwCurrent: "", pwNew: "", pwAgain: "", pwBusy: false,
+    pwNote: null,           // { kind: "ok" | "bad", text }
     restoreNote: null,      // { kind: "ok" | "bad", text }
 
     // per-section save state: idle | saving | saved | error
@@ -110,6 +113,7 @@ export function registerSettings(Alpine) {
       this.summaryPrompt = cfg.summary_prompt || "";
       this.vocabulary = cfg.vocabulary || "";
       this.watchFolder = cfg.watch_folder || "";
+      this.hasPassword = cfg.has_password === true;
       this.noteKey(cfg);
     },
 
@@ -139,6 +143,36 @@ export function registerSettings(Alpine) {
       if (!w || w.state !== "ok") return "";
       const last = (w.last_added || [])[0];
       return last ? this.t("set.watch.ok_last", { file: last.file }) : this.t("set.watch.ok");
+    },
+
+    // ---------------------------------------------------------------- optional password
+    async savePassword() {
+      this.pwNote = null;
+      if (this.pwNew && this.pwNew !== this.pwAgain) { this.pwNote = { kind: "bad", text: this.t("set.pw.err.mismatch") }; return; }
+      this.pwBusy = true;
+      try {
+        const res = await fetch("/api/config/password", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ current: this.pwCurrent, new: this.pwNew }),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const key = "set.pw.err." + out.detail;
+          this.pwNote = { kind: "bad", text: this.t(key) === key ? this.t("set.error") : this.t(key) };
+        } else {
+          const was = this.hasPassword;
+          this.hasPassword = !!out.has_password;
+          this.pwNote = { kind: "ok", text: this.t(!this.hasPassword ? "set.pw.removed" : was ? "set.pw.changed" : "set.pw.saved") };
+          this.pwCurrent = ""; this.pwNew = ""; this.pwAgain = "";
+        }
+      } catch (e) {
+        this.pwNote = { kind: "bad", text: this.t("set.key.net") };
+      }
+      this.pwBusy = false;
+    },
+    async signOut() {
+      await fetch("/api/logout", { method: "POST" }).catch(() => {});
+      location.assign("/login");
     },
 
     // ---------------------------------------------------------------- backup and restore

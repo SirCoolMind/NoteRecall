@@ -1074,6 +1074,41 @@
         </p>
       </section>
 
+      <!-- Optional password -->
+      <section class="dset" id="set-password" aria-labelledby="h-password">
+        <div class="dset__head">
+          <h3 class="dset__title" id="h-password" x-text="$t('set.pw.title')"></h3>
+        </div>
+        <p class="dhint dhint--top" x-text="hasPassword ? $t('set.pw.on') : $t('set.pw.off')"></p>
+        <form class="pwform" @submit.prevent="savePassword()">
+          <input type="text" name="username" autocomplete="username" value="noterecall" hidden>
+          <div class="field field--inline" x-show="hasPassword">
+            <label class="field__label" for="set-pw-current" x-text="$t('set.pw.current')"></label>
+            <input id="set-pw-current" class="input" type="password" autocomplete="current-password" x-model="pwCurrent">
+          </div>
+          <div class="field field--inline">
+            <label class="field__label" for="set-pw-new" x-text="hasPassword ? $t('set.pw.new_change') : $t('set.pw.new')"></label>
+            <input id="set-pw-new" class="input" type="password" autocomplete="new-password" x-model="pwNew">
+          </div>
+          <div class="field field--inline" x-show="pwNew">
+            <label class="field__label" for="set-pw-again" x-text="$t('set.pw.again')"></label>
+            <input id="set-pw-again" class="input" type="password" autocomplete="new-password" x-model="pwAgain">
+          </div>
+          <div class="backup__actions">
+            <button type="submit" class="btn btn--solid" :disabled="pwBusy || (!pwNew && !hasPassword) || (hasPassword && !pwCurrent)"
+                    x-text="!hasPassword ? $t('set.pw.set') : (pwNew ? $t('set.pw.change') : $t('set.pw.remove'))"></button>
+            <button type="button" class="btn" x-show="hasPassword" @click="signOut()">
+              <span x-icon="'lock'"></span><span x-text="$t('set.pw.sign_out')"></span>
+            </button>
+          </div>
+          <p class="ktest" :class="pwNote ? 'is-' + pwNote.kind : ''" role="status" aria-live="polite" x-show="pwNote" x-cloak>
+            <span x-icon="pwNote && pwNote.kind === 'ok' ? 'check' : 'alert-triangle'"></span>
+            <span x-text="pwNote ? pwNote.text : ''"></span>
+          </p>
+        </form>
+        <p class="dhint" x-text="$t('set.pw.forgot')"></p>
+      </section>
+
       <!-- Backup and restore -->
       <section class="dset" id="set-backup" aria-labelledby="h-backup">
         <div class="dset__head">

@@ -11,6 +11,18 @@ import { registerSetup } from "./setup.js";
 import { registerUpdates } from "./updates.js";
 import { parseRoute } from "./route.js";
 
+// With a password set (auth.py), a signed-out request gets 401 "sign_in": go to the sign-in page,
+// keeping the place in the app, instead of showing every screen as broken.
+const nativeFetch = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  const res = await nativeFetch(...args);
+  if (res.status === 401 && String(args[0]).startsWith("/api/") && location.pathname !== "/login") {
+    const body = await res.clone().json().catch(() => ({}));
+    if (body.detail === "sign_in") location.assign("/login" + location.hash);
+  }
+  return res;
+};
+
 document.addEventListener("alpine:init", () => {
   const Alpine = window.Alpine;
 
