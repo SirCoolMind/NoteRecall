@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import wave
 from pathlib import Path
 
@@ -37,6 +38,7 @@ DIAR_THRESHOLD = 1.0
 _whisper_model = None
 _whisper_device = None
 _whisper_key = None  # (model_name, device) the cache was loaded with
+_whisper_lock = threading.RLock()  # the live draft (live.py) and the queue can ask at once
 
 
 # pip-installed CUDA libraries, in load order (a library's deps come first).
@@ -106,6 +108,11 @@ def get_whisper():
     """Load whisper per config: device auto (NVIDIA GPU -> CPU fallback) or cpu.
 
     Reloads automatically when the configured model/device changes."""
+    with _whisper_lock:
+        return _load_whisper()
+
+
+def _load_whisper():
     global _whisper_model, _whisper_device, _whisper_key
     import config as appconfig
     cfg = appconfig.load()
@@ -373,6 +380,13 @@ def compact_speakers(segments: list) -> int:
         spk = s.get("speaker", -1)
         s["speaker"] = order.get(spk, -1) if spk >= 0 else -1
     return len(order)
+
+
+def transcribe_live(audio: np.ndarray, language: str | None):
+    """One chunk of a recording in progress (live.py): the same Whisper and settings as the
+    full transcript, so the comparison afterwards shows what the whole recording adds."""
+    segments, lang, _ = transcribe(audio, language)
+    return segments, lang
 
 
 def run_job(audio_path: Path, work_dir: Path, language: str | None,

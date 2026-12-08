@@ -643,6 +643,17 @@ a.setup-line__text:hover { text-decoration-style: solid; }
 .rec__label { font: 700 var(--fs-body)/1 var(--font-slot); letter-spacing: 0.04em; text-transform: uppercase; }
 .rec__clock { font: 700 var(--fs-heading)/1 var(--font-slot); min-width: 5ch; }
 .rec__cancel { background: transparent; color: var(--on-action); border-color: var(--on-action); }
+.rec__lamp.is-off { background: transparent; }
+.livebox { margin-top: var(--sp-4); padding: var(--sp-5); background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-slot); }
+.livebox__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-2); }
+.livebox__title { margin: 0; font-size: var(--fs-heading); }
+.livebox__close { margin-left: auto; }
+.livebox__done { margin: 0 0 var(--sp-3); }
+.livebox__done .dlink { margin-left: var(--sp-2); }
+.livebox__lines { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; display: grid; gap: var(--sp-2); max-width: var(--measure); }
+.livebox__line { display: grid; grid-template-columns: 6ch 1fr; gap: var(--sp-3); line-height: var(--lh-body); }
+.livebox__time { color: var(--ink-2); font-size: var(--fs-small); padding-top: 2px; }
+.livebox__wait { color: var(--ink-2); }
 @media (prefers-reduced-motion: no-preference) {
   .rec__lamp { animation: rec-pulse 1.2s ease-in-out infinite; }
   @keyframes rec-pulse { 50% { opacity: 0.35; } }

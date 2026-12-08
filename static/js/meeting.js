@@ -4,6 +4,7 @@ import { statusKind } from "./home.js";
 import { LOCALES, durationLabel } from "./format.js";
 import { titleEditing } from "./title-edit.js";
 import { askPanel } from "./ask.js";
+import { comparePart } from "./compare.js";
 import { tagEditing } from "./tags.js";
 import { createPlayer } from "./player.js";
 import { FORMATS, loadFormat, saveFormat } from "./download.js";
@@ -40,6 +41,7 @@ export function registerMeeting(Alpine) {
     return {
       ...titleEditing(),
       ...askPanel(),
+      ...comparePart(),
       ...tagEditing(),
 
       id: null,
@@ -63,7 +65,7 @@ export function registerMeeting(Alpine) {
       format: loadFormat(),
       menuOpen: false,
 
-      tab: "transcript",       // transcript | summary | ask
+      tab: "transcript",       // transcript | summary | ask | compare
       summaryStyle: "",        // the style picked on the Summary tab ("" = the setting)
       summary: "",
       summaryBlocks: [],
@@ -141,6 +143,7 @@ export function registerMeeting(Alpine) {
         this.summaryStyle = "";
         this.tagDraft = ""; this.tagError = "";
         this.resetAsk();
+        this.resetCompare();
       },
 
       // Back to a clean transcript view: no search, no rename, no open menu.
@@ -812,6 +815,7 @@ export function registerMeeting(Alpine) {
       // ------------------------------------------------------------ tabs
       selectTab(name, focus = false) {
         this.tab = name;
+        if (name === "compare" && this.cmpState !== "ready") this.loadCompare();
         if (name === "ask") {
           this.checkAskModel();
           this.$nextTick(() => { if (!focus) this.$refs.askInput?.focus(); });
@@ -819,7 +823,7 @@ export function registerMeeting(Alpine) {
         if (focus) this.$nextTick(() => rootEl.querySelector(`#tab-${name}`)?.focus());
       },
       onTabKey(e) {
-        const names = ["transcript", "summary", "ask"];
+        const names = ["transcript", "summary", "ask", ...(this.kind === "ready" && this.hasDraft() ? ["compare"] : [])];
         const at = names.indexOf(this.tab);
         let to = null;
         if (e.key === "ArrowRight") to = names[(at + 1) % names.length];

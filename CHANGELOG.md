@@ -28,9 +28,14 @@ Not in a numbered version yet.
 - **More downloads.** A Word document (.docx) with the summary and the
   transcript, a printable page to print or save as PDF, and web subtitles
   (.vtt) with speaker names. Headings follow the interface language.
-- **Record in the browser.** A Record button next to **Choose a recording**
-  uses your microphone. Stop sends the recording straight to the queue;
-  Discard throws it away. The browser asks before it uses the microphone.
+- **Record while transcribing.** A Record button next to **Choose a
+  recording** uses your microphone, and a live transcript appears under it a
+  few seconds behind you. When you stop, the whole recording is transcribed
+  again, with speakers, and the meeting's new **Compare** tab shows the live
+  transcript beside the full one: how many words are the same, with the ones
+  that differ marked. Discard throws the recording away. The browser asks
+  before it uses the microphone. The live transcript needs Whisper on this
+  computer; the full transcript uses the engine you chose.
 - **Notifications.** Turn on **Settings → General → Tell me when a recording
   is ready** to get a system notification when a recording finishes or fails
   while the tab is in the background.

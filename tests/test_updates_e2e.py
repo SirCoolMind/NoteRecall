@@ -102,7 +102,7 @@ def test_offline_is_a_friendly_message_not_an_error_page(live_server, browser_pa
     page = browser_page
     page.goto(live_server + "/#settings/updates")
     page.get_by_role("button", name="Check for updates").click()
-    expect(page.get_by_text("Couldn't reach GitHub. Check your internet and try again.")).to_be_visible()
+    expect(page.get_by_role("alert").get_by_text("Couldn't reach GitHub. Check your internet and try again.")).to_be_visible()
 
 
 def test_refusal_reason_is_shown_and_the_button_is_disabled(live_server, browser_page, fake_updater):  # noqa: F811

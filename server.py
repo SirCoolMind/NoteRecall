@@ -38,6 +38,8 @@ import watch as watch_mod
 import backup as backup_mod
 import auth as auth_mod
 import voices as voices_mod
+import live as live_mod
+import compare as compare_mod
 import updater as updater_mod
 from version import __version__
 
@@ -51,6 +53,8 @@ live_status: dict[str, dict] = {}  # id -> {stage, progress}
 # id -> lines transcribed so far in the running job. Memory only: nothing is
 # written until the job finishes, so an interrupted job leaves no half transcript.
 live_lines: dict[str, list] = {}
+live_sessions: dict[str, "live_mod.Session"] = {}  # id -> recording in progress (Record button)
+live_sessions_lock = threading.Lock()
 
 
 # ---------------------------------------------------------------- storage
@@ -306,6 +310,8 @@ def worker():
                 result["segments"], meta.get("speaker_names", {}))
             (d / "summary.md").write_text(summary, encoding="utf-8")
             meta["summary_engine"] = engine
+            if meta.get("live") and meta.get("audio_file") == live_mod.WAV_FILE:
+                meta["audio_file"] = _compress_recording(d) or meta["audio_file"]
             meta.pop("error", None)
             meta.pop("error_code", None)
             live_lines.pop(mid, None)   # before "done" is visible: the real transcript takes over
@@ -341,6 +347,12 @@ def requeue_unfinished():
             m = json.loads(mp.read_text(encoding="utf-8"))
         except Exception:
             continue
+        if m.get("status") == "recording":
+            if not live_mod.recover(d):
+                shutil.rmtree(d, ignore_errors=True)
+                continue
+            m.update(status="queued", progress=0)
+            write_meta(m["id"], m)
         if m.get("status") not in ("done", "error"):
             print(f"[server] re-queuing interrupted job {m['id']}", flush=True)
             jobs.put(("full", m["id"], None))
@@ -1207,6 +1219,9 @@ def get_live_lines(mid: str, after: int = 0):
     if live:
         meta.update(status=live["stage"], progress=live["progress"])
     lines = live_lines.get(mid) or []
+    session = live_sessions.get(mid)
+    if session:
+        lines = [{"start": x["start"], "text": x["text"]} for x in session.view()["lines"]]
     after = max(0, after)
     return {"status": meta.get("status"), "progress": meta.get("progress", 0),
             "total": len(lines), "lines": lines[after:]}
@@ -1227,6 +1242,141 @@ def get_meeting(mid: str):
         "corrected": corrections.has_backup(DATA_DIR / mid),
         "known_names": known_speaker_names(),
     }
+
+
+# ---------------------------------------------------------------- record while transcribing
+def _compress_recording(d: Path) -> str:
+    """audio.wav -> audio.ogg (Opus, a tenth of the size) once it has been transcribed twice.
+    Returns the new file name, or "" to keep the wav (no Opus in this ffmpeg, or it failed)."""
+    import subprocess
+    src, dst = d / live_mod.WAV_FILE, d / "audio.ogg"
+    try:
+        r = subprocess.run([pipeline.FFMPEG, "-y", "-i", str(src), "-c:a", "libopus", "-b:a", "32k", str(dst)],
+                           capture_output=True, timeout=1800)
+        if r.returncode != 0 or not dst.exists() or dst.stat().st_size == 0:
+            dst.unlink(missing_ok=True)
+            return ""
+    except Exception as e:
+        print(f"[server] keeping the wav: {e}", flush=True)
+        dst.unlink(missing_ok=True)
+        return ""
+    try:
+        src.unlink()
+    except OSError:
+        pass   # still being played: it goes with the meeting
+    return dst.name
+
+
+def _live_ended(session):
+    """A recording stopped (or was discarded): queue the full transcript, or remove it all."""
+    with live_sessions_lock:
+        live_sessions.pop(session.mid, None)
+    d = session.dir
+    if session.state == "cancelled" or session.samples == 0 or not (d / live_mod.WAV_FILE).exists():
+        shutil.rmtree(d, ignore_errors=True)
+        return
+    with meta_lock(session.mid):
+        meta = read_meta(session.mid)
+        meta.update(status="queued", progress=0)
+        _write_meta_unlocked(session.mid, meta)
+    jobs.put(("full", session.mid, None))
+
+
+def _live_session(mid: str):
+    session = live_sessions.get(mid)
+    if session is None:
+        raise HTTPException(404, "This recording is not in progress.")
+    return session
+
+
+@app.post("/api/live")
+def live_start(body: dict = None):
+    """Start a recording that is transcribed as it arrives. The browser then sends 16 kHz mono
+    16-bit PCM to /api/live/{id}/audio and, at the end, calls /finish (or /cancel)."""
+    body = body or {}
+    language = body.get("language") if body.get("language") in ("ms", "en") else ""
+    try:
+        speakers = max(0, int(body.get("num_speakers") or 0))
+    except (TypeError, ValueError):
+        speakers = 0
+    title = " ".join(str(body.get("title") or "").split())[:200] or \
+        "Recording " + datetime.now().strftime("%Y-%m-%d %H-%M")
+    mid = new_meeting_id()
+    d = DATA_DIR / mid
+    d.mkdir()
+    write_meta(mid, {
+        "id": mid, "title": title,
+        "created": datetime.now().isoformat(timespec="seconds"),
+        "audio_file": live_mod.WAV_FILE,
+        "language": language, "num_speakers": speakers,
+        "status": "recording", "progress": 0,
+        "speaker_names": {}, "engine": config.load()["engine"],
+        "live": True,
+    })
+    session = live_mod.Session(mid, d, language or None, pipeline.transcribe_live, _live_ended)
+    with live_sessions_lock:
+        live_sessions[mid] = session
+    return {"id": mid, "sample_rate": live_mod.SR}
+
+
+MAX_LIVE_BODY = live_mod.SR * 2 * 120   # two minutes of audio in one request is plenty
+
+
+@app.post("/api/live/{mid}/audio")
+async def live_audio(mid: str, request: Request, offset: int = 0):
+    session = _live_session(mid)
+    data = await request.body()
+    if len(data) > MAX_LIVE_BODY:
+        raise HTTPException(413, "Too much audio in one request.")
+    try:
+        received = session.add(max(0, offset), data)
+    except RuntimeError:
+        raise HTTPException(409, "This recording has stopped.")
+    return {"received": received}
+
+
+@app.get("/api/live/{mid}")
+def live_view(mid: str, after: int = 0):
+    """The draft so far: {state, error, total, lines: [{start, end, text}] from `after`,
+    recorded, transcribed} (seconds). After the recording it is read from live.json."""
+    session = live_sessions.get(mid)
+    if session:
+        return session.view(after)
+    draft = live_mod.read_draft(meeting_dir(mid))
+    if draft is None:
+        raise HTTPException(404, "No live transcript for this meeting.")
+    lines = draft["lines"]
+    return {"state": "done", "error": draft.get("error", ""), "total": len(lines),
+            "lines": lines[max(0, after):], "recorded": None, "transcribed": None}
+
+
+@app.post("/api/live/{mid}/finish")
+def live_finish(mid: str):
+    _live_session(mid).finish()
+    return {"ok": True}
+
+
+@app.post("/api/live/{mid}/cancel")
+def live_cancel(mid: str):
+    session = live_sessions.get(mid)
+    if session:
+        session.cancel()
+    return {"ok": True}
+
+
+@app.get("/api/meetings/{mid}/compare")
+def compare_meeting(mid: str):
+    """The live draft beside the transcript made from the whole recording (compare.py). Uses the
+    transcript as it came out, before any corrections, so the comparison is machine to machine."""
+    d = meeting_dir(mid)
+    draft = live_mod.read_draft(d)
+    if draft is None:
+        raise HTTPException(404, "No live transcript for this meeting.")
+    corrected = corrections.has_backup(d)
+    segments = corrections.read_backup(d)["segments"] if corrected else read_transcript(mid)
+    out = compare_mod.compare(draft["lines"], segments)
+    out.update(complete=draft.get("complete", True), error=draft.get("error", ""), corrected=corrected)
+    return out
 
 
 def known_speaker_names() -> list[str]:
@@ -1462,6 +1612,10 @@ def ask_meeting(mid: str, body: dict):
 
 @app.delete("/api/meetings/{mid}")
 def delete_meeting(mid: str):
+    session = live_sessions.get(mid)
+    if session:
+        session.cancel()
+        return {"ok": True}
     shutil.rmtree(meeting_dir(mid))
     return {"ok": True}
 

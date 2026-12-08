@@ -176,18 +176,18 @@
             <div class="drop-slot__pick">
               <input type="file" x-ref="picker" multiple hidden :accept="accept" :aria-label="$t('home.drop.choose')" @change="onPick($event)">
               <button type="button" class="plate-btn" :disabled="locked" @click="openPicker()" x-text="$t('home.drop.choose')"></button>
-              <button type="button" class="plate-btn plate-btn--ghost" x-show="canRecord && recState !== 'recording'" :disabled="locked || recState === 'asking'"
+              <button type="button" class="plate-btn plate-btn--ghost" x-show="canRecord && recState !== 'recording' && recState !== 'finishing'" :disabled="locked || recState === 'asking'"
                       @click="startRecording()">
                 <span x-icon="'mic'"></span><span x-text="recState === 'asking' ? $t('rec.asking') : $t('rec.start')"></span>
               </button>
               <p class="drop-slot__hint" x-text="locked ? $t('home.drop.locked') : $t('home.drop.hint')"></p>
             </div>
 
-            <div class="rec" x-show="recState === 'recording'" x-cloak role="group" :aria-label="$t('rec.group')">
-              <span class="rec__lamp" aria-hidden="true"></span>
-              <span class="rec__label" x-text="$t('rec.on')"></span>
+            <div class="rec" x-show="recState === 'recording' || recState === 'finishing'" x-cloak role="group" :aria-label="$t('rec.group')">
+              <span class="rec__lamp" :class="{ 'is-off': recState === 'finishing' }" aria-hidden="true"></span>
+              <span class="rec__label" x-text="recState === 'finishing' ? $t('rec.finishing') : $t('rec.on')"></span>
               <span class="rec__clock tabular" role="timer" aria-live="off" x-text="recClock()"></span>
-              <button type="button" class="plate-btn" @click="stopRecording()">
+              <button type="button" class="plate-btn" @click="stopRecording()" :disabled="recState === 'finishing'">
                 <span x-icon="'square'"></span><span x-text="$t('rec.stop')"></span>
               </button>
               <button type="button" class="btn rec__cancel" @click="cancelRecording()" x-text="$t('rec.cancel')"></button>
@@ -207,11 +207,11 @@
             <div class="drop-slot__options">
               <div class="opt">
                 <span class="opt__name" id="opt-language" x-text="$t('home.opt.language')"></span>
-                <div x-segmented="{ labelledby: 'opt-language', options: $segOptions('language'), value: language, onChange: (v) => language = v, disabled: locked }"></div>
+                <div x-segmented="{ labelledby: 'opt-language', options: $segOptions('language'), value: language, onChange: (v) => language = v, disabled: locked || recState === 'recording' || recState === 'finishing' }"></div>
               </div>
               <div class="opt">
                 <span class="opt__name" id="opt-speakers" x-text="$t('home.opt.speakers')"></span>
-                <div x-segmented="{ labelledby: 'opt-speakers', options: $segOptions('speakers'), value: speakers, onChange: (v) => speakers = v, disabled: locked }"></div>
+                <div x-segmented="{ labelledby: 'opt-speakers', options: $segOptions('speakers'), value: speakers, onChange: (v) => speakers = v, disabled: locked || recState === 'recording' || recState === 'finishing' }"></div>
               </div>
             </div>
 
@@ -234,6 +234,30 @@
             </div>
           </div>
           <div class="sr-only" role="status" aria-live="polite" x-text="announcement"></div>
+
+          <!-- Record while transcribing: the draft as it is written, then a pointer to the comparison. -->
+          <section class="livebox" x-show="showDraft()" x-cloak aria-labelledby="live-title">
+            <div class="livebox__head">
+              <h2 class="livebox__title" id="live-title" x-text="$t('rec.live.title')"></h2>
+              <span class="pill pill--processing" x-show="recState === 'recording'"><span x-text="$t('rec.live.listening')"></span></span>
+              <button type="button" class="btn livebox__close" x-show="liveDone" @click="closeDraft()" x-text="$t('rec.live.close')"></button>
+            </div>
+            <p class="dhint dhint--top" x-show="!liveDone" x-text="$t('rec.live.hint')"></p>
+            <p class="note note--ok livebox__done" x-show="liveDone" role="status">
+              <span class="note__icon" x-icon="'check'"></span>
+              <span x-text="$t('rec.live.queued')"></span>
+              <a class="dlink" :href="'#/m/' + recId" x-text="$t('rec.live.open')"></a>
+            </p>
+            <p class="dnote" x-show="liveError" role="alert"><span class="dnote__icon" x-icon="'alert-triangle'"></span><span class="dnote__text" x-text="liveError"></span></p>
+            <p class="dnote" x-show="liveLost && !liveError" role="status"><span class="dnote__icon" x-icon="'alert-triangle'"></span><span class="dnote__text" x-text="$t('rec.live.lost')"></span></p>
+            <p class="dnote dnote--plain" x-show="liveBehind && !liveError" role="status"><span class="dnote__icon" x-icon="'info'"></span><span class="dnote__text" x-text="$t('rec.live.behind')"></span></p>
+            <ol class="livebox__lines" x-ref="liveLines" role="log" :aria-label="$t('rec.live.title')">
+              <template x-for="(line, n) in liveLines" :key="n">
+                <li class="livebox__line"><span class="livebox__time tabular" x-text="liveTime(line.start)"></span><span x-text="line.text"></span></li>
+              </template>
+              <li class="livebox__wait" x-show="!liveLines.length && !liveError" x-text="$t('rec.live.waiting')"></li>
+            </ol>
+          </section>
 
           <div data-mount="schedule" x-show="loaded && items.length" x-cloak>
             <p class="notice" x-show="offline" x-text="$t('schedule.offline')"></p>
@@ -676,6 +700,10 @@
                           x-show="kind === 'ready'"
                           :aria-selected="tab === 'ask'" :tabindex="tab === 'ask' ? 0 : -1"
                           @click="selectTab('ask')" x-text="$t('tab.ask')"></button>
+                  <button type="button" class="tab" role="tab" id="tab-compare" aria-controls="panel-compare"
+                          x-show="kind === 'ready' && hasDraft()" x-cloak
+                          :aria-selected="tab === 'compare'" :tabindex="tab === 'compare' ? 0 : -1"
+                          @click="selectTab('compare')" x-text="$t('tab.compare')"></button>
                 </div>
 
                 <div class="find" role="search" x-show="tab === 'transcript' && segments.length">
@@ -863,6 +891,49 @@
                     </div>
                   </template>
                 </div>
+              </div>
+              <div id="panel-compare" class="cmp" role="tabpanel" aria-labelledby="tab-compare" x-show="tab === 'compare'" x-cloak>
+                <p class="mnote" x-show="cmpState === 'loading'" role="status" x-text="$t('cmp.loading')"></p>
+                <p class="mnote mnote--error" x-show="cmpState === 'error'" role="alert">
+                  <span x-text="$t('cmp.failed')"></span>
+                  <button type="button" class="btn" @click="loadCompare()" x-text="$t('set.retry')"></button>
+                </p>
+                <template x-if="cmpState === 'ready' && cmp">
+                  <div>
+                    <div class="cmp__head">
+                      <p class="cmp__headline" x-text="cmpHeadline()"></p>
+                      <p class="dhint" x-text="cmpDetail()"></p>
+                      <p class="dhint" x-text="$t('cmp.explain')"></p>
+                      <p class="dnote dnote--plain" x-show="!cmp.complete"><span class="dnote__icon" x-icon="'info'"></span><span class="dnote__text" x-text="$t('cmp.incomplete')"></span></p>
+                      <p class="dnote dnote--plain" x-show="cmp.error"><span class="dnote__icon" x-icon="'info'"></span><span class="dnote__text" x-text="$t('cmp.draft_failed')"></span></p>
+                      <p class="dnote dnote--plain" x-show="cmp.corrected"><span class="dnote__icon" x-icon="'info'"></span><span class="dnote__text" x-text="$t('cmp.corrected')"></span></p>
+                      <label class="cmp__only">
+                        <input type="checkbox" x-model="cmpOnlyDiff">
+                        <span x-text="$t('cmp.only_diff')"></span>
+                      </label>
+                    </div>
+                    <div class="cmp__table" role="table" :aria-label="$t('tab.compare')">
+                      <div class="cmp__row cmp__row--head" role="row">
+                        <span role="columnheader" x-text="$t('cmp.col.time')"></span>
+                        <span role="columnheader" x-text="$t('cmp.col.live')"></span>
+                        <span role="columnheader" x-text="$t('cmp.col.final')"></span>
+                      </div>
+                      <template x-for="(row, n) in cmpRows()" :key="n">
+                        <div class="cmp__row" :class="{ 'is-same': !row.differs }" role="row">
+                          <span role="cell">
+                            <button type="button" class="cmp__time tabular" @click="cmpPlay(row)" :aria-label="$t('cmp.play', { time: fmt(row.start) })" x-text="fmt(row.start)"></button>
+                          </span>
+                          <span role="cell" class="cmp__text"><template x-for="(tok, k) in row.live" :key="k"><span :class="{ 'cmp__w': true, 'is-diff': tok.d }" x-text="tok.w + ' '"></span></template><span class="cmp__none" x-show="!row.live.length" x-text="$t('cmp.nothing')"></span></span>
+                          <span role="cell" class="cmp__text">
+                            <span class="cmp__who" x-show="cmpWho(row)" :style="{ color: speakerColor(row.speaker) }" x-text="cmpWho(row)"></span>
+                            <template x-for="(tok, k) in row.final" :key="k"><span :class="{ 'cmp__w': true, 'is-diff': tok.d }" x-text="tok.w + ' '"></span></template><span class="cmp__none" x-show="!row.final.length" x-text="$t('cmp.nothing')"></span>
+                          </span>
+                        </div>
+                      </template>
+                      <p class="mnote" x-show="!cmpRows().length" x-text="$t('cmp.no_diff')"></p>
+                    </div>
+                  </div>
+                </template>
               </div>
               <div id="panel-ask" class="ask" role="tabpanel" aria-labelledby="tab-ask" x-show="tab === 'ask'" x-cloak>
                 <div class="dnote" x-show="askModel === null" x-cloak>

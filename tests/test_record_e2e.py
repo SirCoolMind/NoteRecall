@@ -34,10 +34,9 @@ NAMES = """
 async () => {
   const r = await import('/static/js/recorder.js');
   return {
-    name: r.recordingName(new Date(2026, 11, 8, 9, 5), 'webm'),
+    title: r.recordingTitle(new Date(2026, 11, 8, 9, 5)),
     clock: [r.elapsedLabel(65.7), r.elapsedLabel(3725)],
-    ext: [r.extensionFor('audio/webm;codecs=opus'), r.extensionFor('audio/ogg'), r.extensionFor('audio/mp4')],
-    pick: r.pickType((t) => t === 'audio/webm'),
+    joined: Array.from(r.joinBlocks([new Int16Array([1, 2]), new Int16Array([3])])),
   };
 }
 """
@@ -46,37 +45,49 @@ async () => {
 def test_recorder_helpers(live_server, media_page):  # noqa: F811
     media_page.goto(live_server + "/")
     got = media_page.evaluate(NAMES)
-    assert got["name"] == "Recording 2026-12-08 09-05.webm"
+    assert got["title"] == "Recording 2026-12-08 09-05"
     assert got["clock"] == ["01:05", "1:02:05"]
-    assert got["ext"] == ["webm", "ogg", "m4a"]
-    assert got["pick"] == "audio/webm"
+    assert got["joined"] == [1, 2, 3]
 
 
-def test_record_stop_and_it_is_queued(live_server, media_page, client):  # noqa: F811
+def test_record_shows_the_draft_then_queues_the_full_transcript(live_server, media_page, client, fake_pipeline):  # noqa: F811
     page = media_page
     page.goto(live_server + "/")
     page.get_by_role("button", name="Record", exact=True).click()
     expect(page.get_by_role("timer")).to_be_visible()
-    page.wait_for_timeout(1500)
+    expect(page.get_by_role("heading", name="Live transcript")).to_be_visible()
+    meetings = wait_for(lambda: client.get("/api/meetings").json() or None)
+    rec = meetings[0]
+    assert rec["status"] == "recording" and rec["title"].startswith("Recording ")
+    page.wait_for_timeout(2000)
     expect(page.get_by_role("timer")).not_to_have_text("00:00")
     page.get_by_role("button", name="Stop and transcribe").click()
-    meetings = wait_for(lambda: client.get("/api/meetings").json() or None)
-    items = meetings if isinstance(meetings, list) else meetings.get("meetings", [])
-    assert any(m["title"].startswith("Recording ") for m in items)
+    # the end of the recording is drafted on Stop, then the meeting goes to the queue
+    expect(page.get_by_role("log").get_by_text("Draft chunk 1.")).to_be_visible()
+    expect(page.get_by_text("Added to the queue to be transcribed in full.")).to_be_visible()
     expect(page.get_by_role("timer")).to_be_hidden()
+    assert sum(fake_pipeline.live_chunks) > 16000                # over a second of audio arrived
+    done = wait_for(lambda: (m := client.get(f"/api/meetings/{rec['id']}").json()["meta"])["status"] == "done" and m)
+    assert done["live"] is True
+
+    # the meeting has a Compare tab with the draft beside the full transcript
+    page.get_by_role("link", name="Open the meeting").click()
+    page.get_by_role("tab", name="Compare").click()
+    expect(page.get_by_text("of the words are the same")).to_be_visible()
+    expect(page.get_by_role("columnheader", name="While recording")).to_be_visible()
+    expect(page.get_by_role("table").get_by_text("Draft", exact=False).first).to_be_visible()
 
 
-def test_discard_does_not_upload(live_server, media_page, client):  # noqa: F811
+def test_discard_removes_the_recording(live_server, media_page, client, data_dir):  # noqa: F811
     page = media_page
     page.goto(live_server + "/")
     page.get_by_role("button", name="Record", exact=True).click()
     expect(page.get_by_role("timer")).to_be_visible()
+    wait_for(lambda: client.get("/api/meetings").json() or None)
     page.get_by_role("button", name="Discard").click()
     expect(page.get_by_role("button", name="Record", exact=True)).to_be_visible()
-    page.wait_for_timeout(500)
-    items = client.get("/api/meetings").json()
-    items = items if isinstance(items, list) else items.get("meetings", [])
-    assert items == []
+    expect(page.get_by_role("heading", name="Live transcript")).to_be_hidden()
+    wait_for(lambda: client.get("/api/meetings").json() == [])
 
 
 FAKE_NOTIFICATION = """

@@ -41,6 +41,7 @@ class FakePipeline:
         self.gate = threading.Event()
         self.gate.set()
         self.reached_pause = threading.Event()  # set once a job is parked at the gate
+        self.live_chunks = []                    # lengths (samples) of the chunks transcribe_live saw
 
     def pause(self):
         self.reached_pause.clear()
@@ -75,12 +76,19 @@ class FakePipeline:
         self._checkpoint()
         return {"segments": segments, "num_speakers": num_speakers or 2}
 
+    def transcribe_live(self, audio, language):
+        """A draft line per chunk of a recording in progress, saying how long the chunk was."""
+        self.live_chunks.append(len(audio))
+        secs = len(audio) / 16000
+        return [{"start": 0.0, "end": round(secs, 2), "text": f"Draft chunk {len(self.live_chunks)}."}], "en"
+
 
 @pytest.fixture
 def fake_pipeline(monkeypatch):
     fake = FakePipeline()
     monkeypatch.setattr(pipeline, "run_job", fake.run_job)
     monkeypatch.setattr(pipeline, "rediarize_job", fake.rediarize_job)
+    monkeypatch.setattr(pipeline, "transcribe_live", fake.transcribe_live)
     monkeypatch.setattr(summarizer, "summarize",
                         lambda segments, names, **kw: ("Fake summary", "fake"))
     yield fake
