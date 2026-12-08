@@ -161,7 +161,7 @@
                  @dragenter.window="onWindowDrag($event)" @dragover.window.prevent="onWindowDrag($event)" @title-changed.window="applyTitle($event.detail.id, $event.detail.title)" @dragleave.window="onWindowDragLeave($event)" @drop.window.prevent="onWindowDrop($event)"
                  @keydown.window="onHomeKey($event)"
                  @settings-defaults.window="applyDefaults($event.detail)" @settings-links.window="links = $event.detail.on"
-                 @tags-changed.window="onTagsChanged($event.detail)">
+                 @tags-changed.window="onTagsChanged($event.detail)" @meetings-changed.window="refresh()">
           <!-- A recording dragged over the window on any screen: the whole window takes it. -->
           <template x-teleport="body">
             <div class="dropveil" x-show="dragging" x-cloak aria-hidden="true">
@@ -437,6 +437,9 @@
                       <button type="button" class="menu__item" role="menuitem" tabindex="-1" x-show="corrected" @click="openDiscard()">
                         <span x-icon="'undo-2'"></span><span x-text="$t('action.discard')"></span>
                       </button>
+                      <a class="menu__item" role="menuitem" tabindex="-1" :href="'/api/meetings/' + id + '/backup'" download @click="closeActions(false)">
+                        <span x-icon="'archive'"></span><span x-text="$t('action.backup')"></span>
+                      </a>
                       <button type="button" class="menu__item" role="menuitem" tabindex="-1" x-show="kind === 'ready'" @click="openKeys()">
                         <span x-icon="'keyboard'"></span><span x-text="$t('action.keys')"></span>
                       </button>
@@ -1044,6 +1047,49 @@
         </div>
         <p class="dnote" x-show="notify === 'blocked' || notify === 'unsupported'" x-cloak>
           <span x-icon="'info'"></span><span x-text="$t('set.notify.' + notify)"></span>
+        </p>
+      </section>
+
+      <!-- Watch folder: recordings saved there are queued by themselves -->
+      <section class="dset" id="set-watch" aria-labelledby="h-watch">
+        <div class="dset__head">
+          <h3 class="dset__title" id="h-watch" x-text="$t('set.watch.title')"></h3>
+          <p class="fstate" :class="'is-' + sec.watch.state" role="status" aria-live="polite">
+            <span x-icon="stateIcon('watch')" x-show="sec.watch.state !== 'idle'"></span>
+            <span x-text="stateText('watch')"></span>
+            <button type="button" class="fstate__retry" x-show="sec.watch.state === 'error'" @click="retry('watch')" x-text="$t('set.retry')"></button>
+          </p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="set-watch-path" x-text="$t('set.watch.label')"></label>
+          <input id="set-watch-path" class="input" type="text" autocomplete="off" spellcheck="false"
+                 :placeholder="$t('set.watch.placeholder')" x-model="watchFolder" @input.debounce.900ms="saveWatch()">
+          <p class="dhint" x-text="$t('set.watch.hint', { s: watchInfo ? watchInfo.every : 20 })"></p>
+        </div>
+        <p class="dnote" x-show="watchInfo && (watchInfo.state === 'missing' || watchInfo.state === 'not_folder')" x-cloak>
+          <span x-icon="'alert-triangle'"></span><span x-text="watchInfo && (watchInfo.state === 'missing' || watchInfo.state === 'not_folder') ? $t('set.watch.' + watchInfo.state) : ''"></span>
+        </p>
+        <p class="dnote dnote--plain" x-show="watchInfo && watchInfo.state === 'ok'" x-cloak>
+          <span x-icon="'check'"></span><span x-text="watchText"></span>
+        </p>
+      </section>
+
+      <!-- Backup and restore -->
+      <section class="dset" id="set-backup" aria-labelledby="h-backup">
+        <div class="dset__head">
+          <h3 class="dset__title" id="h-backup" x-text="$t('set.backup.title')"></h3>
+        </div>
+        <p class="dhint dhint--top" x-text="$t('set.backup.hint')"></p>
+        <div class="backup__actions">
+          <a class="btn" href="/api/backup" download><span x-icon="'archive'"></span><span x-text="$t('set.backup.all')"></span></a>
+          <input type="file" x-ref="restorePicker" accept=".zip,application/zip" hidden @change="restoreBackup($event)">
+          <button type="button" class="btn" :disabled="restoring" @click="$refs.restorePicker.click()">
+            <span x-icon="restoring ? 'loader' : 'upload'"></span><span x-text="restoring ? $t('set.backup.restoring') : $t('set.backup.restore')"></span>
+          </button>
+        </div>
+        <p class="ktest" :class="restoreNote ? 'is-' + restoreNote.kind : ''" role="status" aria-live="polite" x-show="restoreNote" x-cloak>
+          <span x-icon="restoreNote && restoreNote.kind === 'ok' ? 'check' : 'alert-triangle'"></span>
+          <span x-text="restoreNote ? restoreNote.text : ''"></span>
         </p>
       </section>
 

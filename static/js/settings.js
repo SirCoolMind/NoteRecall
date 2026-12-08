@@ -5,7 +5,7 @@
 import { SPEAKER_CHOICES } from "./segmented.js";
 import { notifyState, setNotify } from "./notify.js";
 
-const SECTIONS = ["engine", "device", "defaults", "links", "speakers", "spkmodel", "interface", "ai", "style", "vocab", "notify"];
+const SECTIONS = ["engine", "device", "defaults", "links", "speakers", "spkmodel", "interface", "ai", "style", "vocab", "notify", "watch"];
 const NEMO_STEPS = ["nemo_toolkit", "nemotron_model"];
 const SAVED_VISIBLE_MS = 2500;
 const TEXT_DEBOUNCE_MS = 700;
@@ -53,6 +53,10 @@ export function registerSettings(Alpine) {
     summaryPrompt: "",
     vocabulary: "",         // names and terms, one per line
     notify: notifyState(),  // on | off | blocked | unsupported (kept in this browser)
+    watchFolder: "",
+    watchInfo: null,        // from /api/watch: { state, path, last_added, every }
+    restoring: false,
+    restoreNote: null,      // { kind: "ok" | "bad", text }
 
     // per-section save state: idle | saving | saved | error
     sec: Object.fromEntries(SECTIONS.map((s) => [s, { state: "idle", inflight: 0, failed: {}, timer: null }])),
@@ -105,6 +109,7 @@ export function registerSettings(Alpine) {
       this.summaryStyle = cfg.summary_style || "standard";
       this.summaryPrompt = cfg.summary_prompt || "";
       this.vocabulary = cfg.vocabulary || "";
+      this.watchFolder = cfg.watch_folder || "";
       this.noteKey(cfg);
     },
 
@@ -119,7 +124,48 @@ export function registerSettings(Alpine) {
     },
 
     // The modal just opened: read the live status again.
-    onOpen() { this.notify = notifyState(); return this.refreshStatus(); },
+    onOpen() { this.notify = notifyState(); this.loadWatch(); return this.refreshStatus(); },
+
+    // ---------------------------------------------------------------- watch folder
+    async loadWatch() {
+      try { this.watchInfo = await (await fetch("/api/watch")).json(); } catch (e) { this.watchInfo = null; }
+    },
+    async saveWatch() {
+      await this.send("watch", { watch_folder: this.watchFolder.trim() });
+      this.loadWatch();
+    },
+    get watchText() {
+      const w = this.watchInfo;
+      if (!w || w.state !== "ok") return "";
+      const last = (w.last_added || [])[0];
+      return last ? this.t("set.watch.ok_last", { file: last.file }) : this.t("set.watch.ok");
+    },
+
+    // ---------------------------------------------------------------- backup and restore
+    async restoreBackup(e) {
+      const file = e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      this.restoring = true;
+      this.restoreNote = null;
+      try {
+        const body = new FormData();
+        body.append("file", file);
+        const res = await fetch("/api/restore", { method: "POST", body });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const key = "set.backup.err." + out.detail;
+          this.restoreNote = { kind: "bad", text: this.t(key) === key ? this.t("set.backup.err.other") : this.t(key) };
+        } else {
+          const n = (out.restored || []).length;
+          this.restoreNote = { kind: "ok", text: this.t(n === 1 ? "set.backup.done.one" : "set.backup.done.other", { n }) };
+          window.dispatchEvent(new CustomEvent("meetings-changed"));
+        }
+      } catch (err) {
+        this.restoreNote = { kind: "bad", text: this.t("set.key.net") };
+      }
+      this.restoring = false;
+    },
 
     async toggleNotify(on) {
       this.notify = await setNotify(on);

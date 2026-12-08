@@ -669,3 +669,7 @@ button.tag:hover { color: var(--ink); border-color: var(--ink-2); }
 .toolbar__tag { position: relative; display: inline-flex; align-items: center; }
 .toolbar__tag-icon { position: absolute; left: var(--sp-3); width: 16px; height: 16px; color: var(--ink-2); pointer-events: none; }
 .toolbar__tag .select__el { padding-left: calc(var(--sp-3) + 22px); }
+
+/* Backup and restore buttons */
+.backup__actions { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
+.backup__actions .btn { display: inline-flex; align-items: center; gap: var(--sp-2); text-decoration: none; color: inherit; }

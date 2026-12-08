@@ -38,6 +38,13 @@ Not in a numbered version yet.
   have used are suggested). Tags show on the schedule rows: click one, or use
   the tag menu beside the status filter, to show only those meetings. The
   search box finds tags too.
+- **Watch folder.** Choose a folder in **Settings → General**, and recordings
+  saved into it are added to the queue by themselves, once they have finished
+  copying. Files are copied, never moved or changed. Recordings already there
+  when you choose the folder are left alone.
+- **Backup and restore.** Download one meeting as a .zip from its menu, or
+  everything from **Settings → General → Backup**. Restoring adds the meetings
+  in a backup as new ones and never overwrites anything.
 - **Correct a transcript.** Fix a line's text in place, give a line or a whole
   turn to another speaker, delete a line, and merge two speakers into one.
   The transcript as it was first written is kept, so you can put one line back

@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -34,6 +34,8 @@ import summarizer
 import llm
 import ask as ask_mod
 import exports as exports_mod
+import watch as watch_mod
+import backup as backup_mod
 import updater as updater_mod
 from version import __version__
 
@@ -323,6 +325,7 @@ def start_background():
         DATA_DIR.mkdir(exist_ok=True)
         threading.Thread(target=worker, daemon=True).start()
         requeue_unfinished()
+        threading.Thread(target=watcher.run_forever, daemon=True).start()
 
 
 def _quiet_connection_resets(loop, context):
@@ -459,11 +462,19 @@ def set_config(body: dict):
         allowed["ai_model"] = body["ai_model"].strip()[:200]
     if body.get("summary_style") in (*summarizer.STYLES, "custom"):
         allowed["summary_style"] = body["summary_style"]
+    watch_changed = False
+    if isinstance(body.get("watch_folder"), str):
+        folder = body["watch_folder"].strip()[:1000]
+        watch_changed = folder != config.load().get("watch_folder", "")
+        allowed["watch_folder"] = folder
     if isinstance(body.get("vocabulary"), str):
         allowed["vocabulary"] = body["vocabulary"][:6000]
     if isinstance(body.get("summary_prompt"), str):
         allowed["summary_prompt"] = body["summary_prompt"].strip()[:4000]
     config.save(allowed)
+    if watch_changed:
+        # a newly chosen folder: what is already in it stays put; only recordings saved from now on are taken
+        watcher.mark_existing()
     return get_config()
 
 
@@ -869,18 +880,23 @@ def setup_check():
     return out
 
 
-@app.post("/api/meetings")
-async def upload(file: UploadFile = File(...), title: str = Form(""),
-                 language: str = Form(""), num_speakers: int = Form(0)):
-    mid = datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
+def new_meeting_id() -> str:
+    return datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
+
+
+def create_meeting(src, filename: str, title: str = "", language: str = "", num_speakers: int = 0,
+                   extra: dict | None = None) -> str:
+    """Queue a new meeting from a recording. src is a readable binary file object.
+    Used by the upload, the watch folder and anything else that adds recordings."""
+    mid = new_meeting_id()
     d = DATA_DIR / mid
     d.mkdir()
-    safe_name = "audio" + Path(file.filename or "audio.mp3").suffix.lower()
+    safe_name = "audio" + Path(filename or "audio.mp3").suffix.lower()
     with open(d / safe_name, "wb") as f:
-        shutil.copyfileobj(file.file, f)
+        shutil.copyfileobj(src, f)
     meta = {
         "id": mid,
-        "title": title.strip() or Path(file.filename or "Meeting").stem,
+        "title": title.strip() or Path(filename or "Meeting").stem,
         "created": datetime.now().isoformat(timespec="seconds"),
         "audio_file": safe_name,
         "language": language if language in ("ms", "en") else "",
@@ -888,10 +904,82 @@ async def upload(file: UploadFile = File(...), title: str = Form(""),
         "status": "queued", "progress": 0,
         "speaker_names": {},
         "engine": config.load()["engine"],
+        **(extra or {}),
     }
     write_meta(mid, meta)
     jobs.put(("full", mid, None))
-    return {"id": mid}
+    return mid
+
+
+def _add_watched(path: Path) -> str:
+    """The watch folder found a finished recording: queue a copy with the default options."""
+    cfg = config.load()
+    with open(path, "rb") as src:
+        return create_meeting(src, path.name, "", cfg.get("default_language", ""),
+                              int(cfg.get("default_speakers") or 0), extra={"source": "watch"})
+
+
+watcher = watch_mod.Watcher(lambda: config.load().get("watch_folder", ""), lambda: DATA_DIR, _add_watched)
+
+
+def _safe_filename(title: str) -> str:
+    return "".join(c if c.isalnum() or c in " -_" else "_" for c in title)[:60].strip() or "meeting"
+
+
+def _zip_response(dirs: list[Path], name: str, tasks: BackgroundTasks):
+    path = backup_mod.temp_zip(dirs)
+    tasks.add_task(path.unlink, missing_ok=True)   # gone once it has been sent
+    return FileResponse(path, media_type="application/zip", filename=name)
+
+
+@app.get("/api/meetings/{mid}/backup")
+def backup_meeting(mid: str, tasks: BackgroundTasks):
+    """One meeting as a zip: audio, transcript, summary and details."""
+    meta = read_meta(mid)
+    return _zip_response([meeting_dir(mid)], f"{_safe_filename(meta['title'])}.noterecall.zip", tasks)
+
+
+@app.get("/api/backup")
+def backup_all(tasks: BackgroundTasks):
+    """Every meeting in one zip (it can be large: the audio is included)."""
+    dirs = [d for d in sorted(DATA_DIR.iterdir()) if d.is_dir() and (d / "meta.json").exists()]
+    stamp = datetime.now().strftime("%Y-%m-%d")
+    return _zip_response(dirs, f"NoteRecall backup {stamp}.zip", tasks)
+
+
+@app.post("/api/restore")
+async def restore_backup(file: UploadFile = File(...)):
+    """Add the meetings in a backup zip. Existing meetings are never overwritten."""
+    fd, name = backup_mod.tempfile.mkstemp(prefix="noterecall-restore-", suffix=".zip")
+    os.close(fd)
+    tmp = Path(name)
+    try:
+        with open(tmp, "wb") as out:
+            shutil.copyfileobj(file.file, out)
+
+        def queued(mid, meta):
+            if meta.get("status") == "queued":
+                jobs.put(("full", mid, None))
+        try:
+            ids = backup_mod.restore(tmp, DATA_DIR, new_meeting_id, queued)
+        except backup_mod.RestoreError as e:
+            raise HTTPException(400, e.code)
+        return {"restored": ids}
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+@app.get("/api/watch")
+def watch_status():
+    st = watch_mod.folder_status(config.load().get("watch_folder", ""))
+    return {**st, "last_scan": watcher.last_scan, "last_added": watcher.last_added,
+            "error": watcher.last_error, "every": watch_mod.SCAN_SECONDS}
+
+
+@app.post("/api/meetings")
+async def upload(file: UploadFile = File(...), title: str = Form(""),
+                 language: str = Form(""), num_speakers: int = Form(0)):
+    return {"id": create_meeting(file.file, file.filename, title, language, num_speakers)}
 
 
 @app.post("/api/meetings/link")
