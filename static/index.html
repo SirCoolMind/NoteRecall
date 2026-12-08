@@ -160,7 +160,8 @@
         <section class="home" :class="{ 'has-meetings': items.length }" x-data="home" x-show="!$store.route.id" aria-labelledby="drop-title"
                  @dragenter.window="onWindowDrag($event)" @dragover.window.prevent="onWindowDrag($event)" @title-changed.window="applyTitle($event.detail.id, $event.detail.title)" @dragleave.window="onWindowDragLeave($event)" @drop.window.prevent="onWindowDrop($event)"
                  @keydown.window="onHomeKey($event)"
-                 @settings-defaults.window="applyDefaults($event.detail)" @settings-links.window="links = $event.detail.on">
+                 @settings-defaults.window="applyDefaults($event.detail)" @settings-links.window="links = $event.detail.on"
+                 @tags-changed.window="onTagsChanged($event.detail)">
           <!-- A recording dragged over the window on any screen: the whole window takes it. -->
           <template x-teleport="body">
             <div class="dropveil" x-show="dragging" x-cloak aria-hidden="true">
@@ -248,6 +249,16 @@
                 </button>
               </div>
               <div x-segmented="{ label: $t('schedule.filter.label'), options: statusOptions, value: status, onChange: (v) => setStatus(v) }"></div>
+              <span class="select toolbar__tag" x-show="allTags.length || tag" x-cloak>
+                <span class="toolbar__tag-icon" x-icon="'tag'"></span>
+                <select class="select__el" :aria-label="$t('schedule.tag.label')" :value="tag" @change="setTag($event.target.value)">
+                  <option value="" x-text="$t('schedule.tag.all')"></option>
+                  <template x-for="t in allTags" :key="t.tag">
+                    <option :value="t.tag" :selected="t.tag === tag" x-text="t.tag + ' (' + t.count + ')'"></option>
+                  </template>
+                </select>
+                <span class="select__chevron" x-icon="'chevron-down'"></span>
+              </span>
               <p class="toolbar__count tabular" role="status" aria-live="polite" x-text="countText"></p>
             </div>
 
@@ -284,6 +295,12 @@
                                    @keydown.escape.stop.prevent="cancelEdit(m.id)" @blur="commitEdit(m.id, m.title)">
                           </template>
                           <p class="row__meta"><time :datetime="m.created" x-text="startStamp(m)"></time></p>
+                          <ul class="tags tags--row" x-show="(m.tags || []).length" :aria-label="$t('tags.label')">
+                            <template x-for="t in (m.tags || [])" :key="t">
+                              <li><button type="button" class="tag" :class="{ 'is-on': tag.toLowerCase() === t.toLowerCase() }" @click.stop="setTag(tag.toLowerCase() === t.toLowerCase() ? '' : t)"
+                                          :aria-pressed="tag.toLowerCase() === t.toLowerCase()" :title="$t('tags.filter', { tag: t })" x-text="t"></button></li>
+                            </template>
+                          </ul>
                         </div>
 
                         <p class="row__qs" :class="{ 'is-empty': !summaryText(m) }">
@@ -430,6 +447,22 @@
                   </div>
                 </div>
                 <p class="mhead__meta" x-text="metaLine"></p>
+                <div class="mtags" x-show="meta && (kind === 'ready' || kind === 'failed')" role="group" :aria-label="$t('tags.label')">
+                  <span class="mtags__icon" x-icon="'tag'"></span>
+                  <ul class="tags">
+                    <template x-for="t in meetingTags()" :key="t">
+                      <li class="tag tag--edit"><span x-text="t"></span><button type="button" class="tag__x" @click="removeTag(t)"
+                          :aria-label="$t('tags.remove', { tag: t })" :title="$t('tags.remove', { tag: t })"><span x-icon="'x'"></span></button></li>
+                    </template>
+                  </ul>
+                  <input type="text" class="mtags__input" x-ref="tagInput" x-model="tagDraft" maxlength="200" autocomplete="off"
+                         list="tag-suggestions" :aria-label="$t('tags.add')" :placeholder="meetingTags().length ? $t('tags.add_more') : $t('tags.add')"
+                         x-show="meetingTags().length < 12" @keydown="onTagKey($event)" @blur="tagDraft.trim() && addTag()">
+                  <datalist id="tag-suggestions">
+                    <template x-for="s in $store.tags.all" :key="s"><option :value="s"></option></template>
+                  </datalist>
+                  <p class="mtags__error" role="alert" x-show="tagError" x-text="tagError"></p>
+                </div>
                 <p class="mnote mnote--error" role="alert" x-show="actionError" x-text="actionError"></p>
                 <div class="dnote" x-show="suspectSpeakers" x-cloak>
                   <span class="dnote__icon" x-icon="'alert-triangle'"></span>

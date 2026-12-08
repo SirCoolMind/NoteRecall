@@ -594,5 +594,13 @@
   "set.notify.toggle": "Beritahu saya apabila rakaman sedia",
   "set.notify.toggle.desc": "Pemberitahuan sistem apabila rakaman selesai atau gagal semasa tab ini di latar belakang. Disimpan dalam pelayar ini.",
   "set.notify.blocked": "Pelayar ini telah menyekat pemberitahuan untuk NoteRecall. Benarkan dalam tetapan laman di bar alamat.",
-  "set.notify.unsupported": "Pemberitahuan memerlukan halaman ini pada https atau localhost, dalam pelayar yang menyokongnya."
+  "set.notify.unsupported": "Pemberitahuan memerlukan halaman ini pada https atau localhost, dalam pelayar yang menyokongnya.",
+  "tags.label": "Tag",
+  "tags.add": "Tambah tag",
+  "tags.add_more": "Tambah lagi",
+  "tags.remove": "Buang tag {tag}",
+  "tags.filter": "Tunjuk mesyuarat bertag {tag} sahaja",
+  "tags.failed": "Tag tidak dapat disimpan. Cuba lagi.",
+  "schedule.tag.label": "Tapis mengikut tag",
+  "schedule.tag.all": "Semua tag"
 }

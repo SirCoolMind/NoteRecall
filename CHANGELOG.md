@@ -34,6 +34,10 @@ Not in a numbered version yet.
 - **Notifications.** Turn on **Settings → General → Tell me when a recording
   is ready** to get a system notification when a recording finishes or fails
   while the tab is in the background.
+- **Tags.** Tag a meeting under its title (Enter or a comma adds one; tags you
+  have used are suggested). Tags show on the schedule rows: click one, or use
+  the tag menu beside the status filter, to show only those meetings. The
+  search box finds tags too.
 - **Correct a transcript.** Fix a line's text in place, give a line or a whole
   turn to another speaker, delete a line, and merge two speakers into one.
   The transcript as it was first written is kept, so you can put one line back

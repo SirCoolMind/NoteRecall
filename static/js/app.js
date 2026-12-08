@@ -49,6 +49,8 @@ document.addEventListener("alpine:init", () => {
 
   Alpine.store("theme", createThemeStore());
   Alpine.store("design", createDesignStore());
+  // Every tag in use, for suggestions when tagging a meeting. Home keeps it current.
+  Alpine.store("tags", { all: [] });
 
   // $t('key', {var: 1}) in templates; reactive to language changes.
   Alpine.magic("t", () => (key, vars) => Alpine.store("i18n").t(key, vars));

@@ -525,3 +525,15 @@ code.sinline { overflow-wrap: anywhere; }
 .ask__input { width: 100%; min-height: calc(var(--target) * 1.6); resize: vertical; font: inherit; }
 .ask__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .ask__model { margin: 0; }
+
+/* Tags under the meeting title */
+.mtags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
+.mtags__icon { width: 16px; height: 16px; color: var(--ink-2); }
+.mtags__input {
+  flex: 0 1 12rem; min-width: 8rem; min-height: 32px; padding: 0 var(--sp-2);
+  font: 400 var(--fs-small)/1.2 var(--font-body); color: var(--ink);
+  background: transparent; border: 1px dashed var(--rule-strong); border-radius: var(--r-slot);
+}
+.mtags__input:focus { border-style: solid; }
+.mtags__input::placeholder { color: var(--ink-2); opacity: 1; }
+.mtags__error { flex-basis: 100%; margin: 0; color: var(--on-air); font-size: var(--fs-small); }

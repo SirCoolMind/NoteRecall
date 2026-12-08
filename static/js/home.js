@@ -43,7 +43,26 @@ function statusPasses(m, status) {
 export function matchesQuery(m, query) {
   const q = (query || "").trim().toLowerCase();
   if (!q) return true;
-  return `${m.title || ""}\n${m.quick_summary || ""}`.toLowerCase().includes(q);
+  return `${m.title || ""}\n${m.quick_summary || ""}\n${(m.tags || []).join("\n")}`.toLowerCase().includes(q);
+}
+
+export function hasTag(m, tag) {
+  if (!tag) return true;
+  const want = tag.toLowerCase();
+  return (m.tags || []).some((t) => t.toLowerCase() === want);
+}
+
+// Every tag on these meetings, most used first: [{ tag, count }].
+export function tagCounts(items) {
+  const counts = new Map();
+  for (const m of items) {
+    for (const t of m.tags || []) {
+      const e = counts.get(t.toLowerCase()) || { tag: t, count: 0 };
+      e.count++;
+      counts.set(t.toLowerCase(), e);
+    }
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 }
 
 // The schedule model. On now / Next always list their jobs (the status filter may hide them, search never does);
@@ -51,12 +70,12 @@ export function matchesQuery(m, query) {
 // A recording passes the search when its title or quick summary matches, or when its id is in `said`:
 // the meetings where the query was spoken (from /api/search).
 // `monthLabel(created)` names a month heading. Returns { groups, matched, total, left }.
-export function buildSchedule(items, { status = "all", query = "", shown = PAGE_SIZE, monthLabel = (c) => c.slice(0, 7), said = null } = {}) {
+export function buildSchedule(items, { status = "all", query = "", tag = "", shown = PAGE_SIZE, monthLabel = (c) => c.slice(0, 7), said = null } = {}) {
   const active = (kind) => items.filter((m) => m.kind === kind && statusPasses(m, status)).sort(byCreated);
   const on = active("processing");
   const next = active("queued");
   const finished = items
-    .filter((m) => (m.kind === "ready" || m.kind === "failed") && statusPasses(m, status)
+    .filter((m) => (m.kind === "ready" || m.kind === "failed") && statusPasses(m, status) && hasTag(m, tag)
       && (matchesQuery(m, query) || !!(said && said.has(m.id))))
     .sort((a, b) => byCreated(b, a));
   const visible = finished.slice(0, shown);
@@ -125,6 +144,7 @@ export function registerHome(Alpine) {
     // schedule toolbar (restored per tab from sessionStorage)
     query: "",
     status: "all",
+    tag: "",            // show only meetings with this tag ("" = all)
     shown: PAGE_SIZE,
     markedId: null,     // the row you just came back from
     said: {},           // meeting id -> { total, hits } where the search was spoken (from /api/search)
@@ -212,13 +232,14 @@ export function registerHome(Alpine) {
         if (!v) return;
         this.query = typeof v.query === "string" ? v.query : "";
         this.status = STATUS_FILTERS.includes(v.status) ? v.status : "all";
+        this.tag = typeof v.tag === "string" ? v.tag : "";
         this.shown = Number.isFinite(v.shown) && v.shown >= PAGE_SIZE ? Math.floor(v.shown) : PAGE_SIZE;
         if (v.lastId) this._pending = { scrollY: Number(v.scrollY) || 0, lastId: String(v.lastId) };
       } catch (e) { /* storage blocked or malformed: start fresh */ }
     },
     saveView() {
       try {
-        const v = { query: this.query, status: this.status, shown: this.shown };
+        const v = { query: this.query, status: this.status, tag: this.tag, shown: this.shown };
         if (this._pending) Object.assign(v, this._pending);
         sessionStorage.setItem(VIEW_KEY, JSON.stringify(v));
       } catch (e) { /* storage blocked: the view just is not remembered */ }
@@ -300,6 +321,13 @@ export function registerHome(Alpine) {
     },
 
     // "/" jumps to the schedule search, as it does inside a meeting.
+    // A meeting's tags changed on its page: show them on its row and in the filter at once.
+    onTagsChanged({ id, tags }) {
+      const m = this.items.find((x) => x.id === id);
+      if (m) m.tags = tags;
+      Alpine.store("tags").all = tagCounts(this.items).map((t) => t.tag);
+      if (this.tag && !this.allTags.some((t) => t.tag.toLowerCase() === this.tag.toLowerCase())) this.setTag("");
+    },
     onHomeKey(e) {
       if (Alpine.store("route").id || e.defaultPrevented || e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
       if (document.querySelector("dialog[open]")) return;
@@ -393,7 +421,7 @@ export function registerHome(Alpine) {
     // ---------------------------------------------------------------- schedule
     get schedule() {
       return buildSchedule(this.items, {
-        status: this.status, query: this.query, shown: this.shown,
+        status: this.status, query: this.query, tag: this.tag, shown: this.shown,
         said: this.saidQuery ? new Set(Object.keys(this.said)) : null,
         monthLabel: (created) => new Date(created).toLocaleDateString(this.locale(), { month: "long", year: "numeric" }),
       });
@@ -402,7 +430,13 @@ export function registerHome(Alpine) {
     get finishedIds() {
       return this.items.filter((m) => m.kind === "ready" || m.kind === "failed").sort((a, b) => byCreated(b, a)).map((m) => m.id);
     },
-    get filtering() { return !!this.query.trim() || this.status !== "all"; },
+    get filtering() { return !!this.query.trim() || this.status !== "all" || !!this.tag; },
+    get allTags() { return tagCounts(this.items); },
+    setTag(v) {
+      this.tag = v || "";
+      this.shown = PAGE_SIZE;
+      this.saveView();
+    },
     get countText() {
       const { matched, total } = this.schedule;
       if (!this.filtering) return this.t("schedule.count.all", { n: total });
@@ -419,7 +453,7 @@ export function registerHome(Alpine) {
       this.shown = PAGE_SIZE;
       this.saveView();
     },
-    clearFilters() { this.query = ""; this.setStatus("all"); },
+    clearFilters() { this.query = ""; this.tag = ""; this.setStatus("all"); },
     showMore() { this.shown += PAGE_SIZE; this.saveView(); },
 
     async refresh() {
@@ -428,6 +462,7 @@ export function registerHome(Alpine) {
         const res = await fetch("/api/meetings");
         if (!res.ok) throw new Error(String(res.status));
         this.apply(await res.json());
+        Alpine.store("tags").all = tagCounts(this.items).map((t) => t.tag);
         this.offline = false;
         const first = !this.loaded;
         this.loaded = true;

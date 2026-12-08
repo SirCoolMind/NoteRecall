@@ -71,7 +71,24 @@ def read_meta(mid: str) -> dict:
 
 _meta_locks: dict[str, threading.RLock] = {}
 _meta_locks_guard = threading.Lock()
-USER_FIELDS = ("title", "speaker_names")  # editable by the user at any time
+USER_FIELDS = ("title", "speaker_names", "tags")  # editable by the user at any time
+MAX_TAGS, MAX_TAG_CHARS = 12, 30
+
+
+def clean_tags(value) -> list[str]:
+    """Tags as sent -> a tidy list: trimmed, spaces collapsed, no repeats (ignoring case),
+    at most MAX_TAGS of at most MAX_TAG_CHARS each. Order kept."""
+    if not isinstance(value, list):
+        return []
+    out, seen = [], set()
+    for raw in value:
+        tag = " ".join(str(raw).split())[:MAX_TAG_CHARS].strip()
+        if tag and tag.lower() not in seen:
+            seen.add(tag.lower())
+            out.append(tag)
+        if len(out) == MAX_TAGS:
+            break
+    return out
 
 
 def meta_lock(mid: str) -> threading.RLock:
@@ -935,6 +952,24 @@ def list_meetings():
     return out
 
 
+@app.get("/api/tags")
+def list_tags():
+    """Every tag in use, most used first, with how many meetings carry it."""
+    counts: dict[str, list] = {}
+    for d in DATA_DIR.iterdir():
+        p = d / "meta.json"
+        if not p.exists():
+            continue
+        try:
+            tags = json.loads(p.read_text(encoding="utf-8")).get("tags") or []
+        except (OSError, json.JSONDecodeError):
+            continue
+        for t in tags:
+            entry = counts.setdefault(t.lower(), [t, 0])
+            entry[1] += 1
+    return [{"tag": t, "count": n} for t, n in sorted(counts.values(), key=lambda x: (-x[1], x[0].lower()))]
+
+
 @app.get("/api/search")
 def search_meetings(q: str = ""):
     """Everything said in every finished meeting that contains `q` (ignoring
@@ -1002,6 +1037,8 @@ def patch_meeting(mid: str, body: dict):
         meta = read_meta(mid)
         if "title" in body:
             meta["title"] = str(body["title"]).strip() or meta["title"]
+        if "tags" in body:
+            meta["tags"] = clean_tags(body["tags"])
         if "speaker_names" in body:
             meta.setdefault("speaker_names", {}).update(
                 {str(k): str(v).strip() for k, v in body["speaker_names"].items() if str(v).strip()})

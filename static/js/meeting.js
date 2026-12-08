@@ -4,6 +4,7 @@ import { statusKind } from "./home.js";
 import { LOCALES, durationLabel } from "./format.js";
 import { titleEditing } from "./title-edit.js";
 import { askPanel } from "./ask.js";
+import { tagEditing } from "./tags.js";
 import { createPlayer } from "./player.js";
 import { FORMATS, loadFormat, saveFormat } from "./download.js";
 import {
@@ -39,6 +40,7 @@ export function registerMeeting(Alpine) {
     return {
       ...titleEditing(),
       ...askPanel(),
+      ...tagEditing(),
 
       id: null,
       state: "idle",   // idle | loading | missing | offline | waiting | ready
@@ -137,6 +139,7 @@ export function registerMeeting(Alpine) {
         this.resetReview();
         this.summary = ""; this.summaryBlocks = []; this.summaryBusy = false; this.actionError = ""; this.busy = false;
         this.summaryStyle = "";
+        this.tagDraft = ""; this.tagError = "";
         this.resetAsk();
       },
 

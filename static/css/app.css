@@ -647,3 +647,25 @@ a.setup-line__text:hover { text-decoration-style: solid; }
   .rec__lamp { animation: rec-pulse 1.2s ease-in-out infinite; }
   @keyframes rec-pulse { 50% { opacity: 0.35; } }
 }
+
+/* Tags: small outlined chips. On a row they filter the list; on a meeting they can be removed. */
+.tags { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.tags--row { margin-top: var(--sp-1); }
+.tag {
+  display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 28px; padding: 0 var(--sp-2);
+  font: 600 var(--fs-meta)/1 var(--font-slot); letter-spacing: 0.02em; color: var(--ink-2);
+  background: transparent; border: 1px solid var(--rule-strong); border-radius: var(--r-slot);
+}
+button.tag { position: relative; z-index: 1; cursor: pointer; }   /* above the row's stretched open link */
+button.tag:hover { color: var(--ink); border-color: var(--ink-2); }
+.tag.is-on { color: var(--on-action); background: var(--action); border-color: var(--action); }
+.tag--edit { color: var(--ink); padding-right: 0; }
+.tag__x {
+  display: inline-grid; place-items: center; width: 28px; height: 26px; padding: 0; border: 0; background: none;
+  color: var(--ink-2); cursor: pointer; border-radius: var(--r-slot);
+}
+.tag__x:hover { color: var(--on-air); }
+.tag__x .icon { width: 14px; height: 14px; }
+.toolbar__tag { position: relative; display: inline-flex; align-items: center; }
+.toolbar__tag-icon { position: absolute; left: var(--sp-3); width: 16px; height: 16px; color: var(--ink-2); pointer-events: none; }
+.toolbar__tag .select__el { padding-left: calc(var(--sp-3) + 22px); }
