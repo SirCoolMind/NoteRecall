@@ -11,6 +11,7 @@ The custom endpoint can send the transcript off this machine; `is_local_url` let
 interface say so plainly when it does.
 """
 
+import re
 from urllib.parse import urlparse
 
 import requests
@@ -77,14 +78,73 @@ def ollama_model() -> str | None:
     return names[0]
 
 
+class ContextTooLong(RuntimeError):
+    """The model's context window is smaller than the request. n_ctx / n_prompt are tokens
+    (None when the server did not say); sent is the characters of text that were sent."""
+
+    def __init__(self, message: str, n_ctx: int | None, n_prompt: int | None, sent: int):
+        super().__init__(message)
+        self.n_ctx, self.n_prompt, self.sent = n_ctx, n_prompt, sent
+
+
+_CTX_NUMBERS = (
+    re.compile(r'\\?"n_ctx\\?"\s*:\s*(\d+)'),                                   # llama.cpp, LM Studio
+    re.compile(r"context (?:size|length|window)[^0-9]{0,40}?(\d{3,7})", re.I),  # "... (16384 tokens)"
+    re.compile(r"maximum context length is (\d+)", re.I),                     # OpenAI, vLLM
+)
+_PROMPT_NUMBERS = (
+    re.compile(r'\\?"n_prompt_tokens\\?"\s*:\s*(\d+)'),
+    re.compile(r"request \((\d+) tokens\)", re.I),
+    re.compile(r"resulted in (\d+) tokens", re.I),
+    re.compile(r"you requested (\d+) tokens", re.I),
+)
+
+
+def context_error(text: str) -> tuple[int | None, int | None] | None:
+    """(n_ctx, n_prompt) when an error says the request did not fit the context window, else None."""
+    low = (text or "").lower()
+    if not ("context" in low and any(w in low for w in ("exceed", "too long", "maximum context", "context size",
+                                                        "context length", "context window"))):
+        return None
+
+    def first(patterns):
+        for pat in patterns:
+            m = pat.search(text)
+            if m:
+                return int(m.group(1))
+        return None
+    return first(_CTX_NUMBERS), first(_PROMPT_NUMBERS)
+
+
+# What each model's window turned out to fit, learned from its own "too long" errors, so the next
+# summary or question is cut to size straight away. {(url, model): characters}
+_learned: dict = {}
+REPLY_TOKENS = 2048     # kept free in the window for the model's answer
+
+
+def learn_limit(p: dict, e: ContextTooLong) -> int:
+    """Characters of transcript that fit this model, worked out from its error, and remembered."""
+    per_token = (e.sent / e.n_prompt) if e.n_prompt else 3.0
+    per_token = min(max(per_token, 1.5), 6.0)
+    if e.n_ctx:
+        room = e.n_ctx - min(REPLY_TOKENS, e.n_ctx // 4) - 600     # 600: the instructions around the text
+        chars = int(max(room, 500) * per_token * 0.9)
+    else:
+        chars = int(e.sent * 0.6)                                   # no numbers: try much smaller
+    chars = max(2000, min(chars, p.get("chars", CUSTOM_CHARS) - 1))
+    _learned[(p.get("url"), p.get("model"))] = chars
+    return chars
+
+
 def provider(cfg: dict | None = None) -> dict | None:
     """Which model would answer now: {"kind": "custom"|"ollama", "model", "chars", "local"},
     or None when there is none."""
     cfg = cfg if cfg is not None else config.load()
     if custom_ready(cfg):
         url = normalize_url(cfg["ai_url"])
-        return {"kind": "custom", "model": cfg["ai_model"].strip(), "url": url,
-                "chars": CUSTOM_CHARS, "local": is_local_url(url)}
+        model = cfg["ai_model"].strip()
+        return {"kind": "custom", "model": model, "url": url,
+                "chars": _learned.get((url, model), CUSTOM_CHARS), "local": is_local_url(url)}
     om = ollama_model()
     if om:
         return {"kind": "ollama", "model": om, "chars": OLLAMA_CHARS, "local": True}
@@ -104,6 +164,10 @@ def _custom_chat(url: str, key: str, model: str, messages: list[dict],
     r = requests.post(f"{normalize_url(url)}/chat/completions", headers=headers, timeout=timeout,
                       json={"model": model, "messages": messages, "temperature": temperature})
     if r.status_code != 200:
+        limit = context_error(r.text)
+        if limit:
+            raise ContextTooLong(f"HTTP {r.status_code}: {r.text[:300]}", *limit,
+                                 sent=sum(len(str(m.get("content", ""))) for m in messages))
         raise RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
     try:
         return r.json()["choices"][0]["message"]["content"] or ""

@@ -7,6 +7,18 @@ What changed in each version of NoteRecall, newest first. To update, open
 
 Not in a numbered version yet.
 
+- **Qwen3-ASR engine (optional).** A third choice in **Settings →
+  Transcription**: Alibaba's Qwen3-ASR (1.7B, or the smaller 0.6B) on this
+  computer instead of Whisper. **Install now** adds PyTorch if needed and the
+  model. Speakers, summaries, your vocabulary and the live transcript while
+  recording work as with Whisper. Whisper stays the default.
+- **Long meetings fit your AI model.** When a transcript is longer than your
+  model's context (for example a local model with 16k tokens), NoteRecall now
+  learns the model's limit from its reply, summarises the meeting in parts and
+  joins them. It remembers the limit until NoteRecall restarts.
+- **Rewrite says what happened.** After **Rewrite** in the Summary tab, a note
+  says which model wrote the summary, or why it failed. If the model fails,
+  the summary you had stays instead of being replaced by the basic one.
 - **Your own AI model.** In **Settings → Summary → Your AI model**, give a
   base URL, a model name and (if needed) an API key for any service that
   speaks the OpenAI chat API: OpenAI, OpenRouter, Groq, DeepSeek, LM Studio,

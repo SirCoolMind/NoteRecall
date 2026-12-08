@@ -618,13 +618,14 @@ a.setup-line__text:hover { text-decoration-style: solid; }
 .choices--inline > legend { float: left; flex: 0 0 9rem; margin: 0 var(--sp-1) 0 0; }
 .choices--inline > .choice { flex: 1 1 0; min-width: 0; }
 .choices--pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.choices--pair.choices--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 560px) {
   .field--inline { grid-template-columns: minmax(0, 1fr); }
   .field--inline > .dhint, .field--inline > .ktest { grid-column: 1; }
   .choices--inline > legend { flex-basis: 100%; }
   .choices--inline > .choice { flex: 1 1 auto; gap: var(--sp-2); padding: var(--sp-2); }
   .choices--inline .choice__name { white-space: nowrap; }
-  .choices--pair { grid-template-columns: minmax(0, 1fr); }
+  .choices--pair, .choices--pair.choices--three { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* A link-looking button, for small inline actions such as removing a saved key. */

@@ -26,10 +26,20 @@ BASE_DIR = Path(__file__).parent
 ORDER = ["core", "faster_whisper", "ctranslate2", "sherpa_onnx", "ffmpeg",
          "whisper_model", "seg_model", "emb_model",
          "nemo_toolkit", "nemotron_model",   # optional Nemotron-3 speakers: only on request
+         "qwen_asr_pkg", "qwen_asr_model",   # optional Qwen3-ASR engine: only when chosen
          "yt_dlp"]                           # optional YouTube links: only on request
 STEP_IDS = frozenset(ORDER)
 # A step is pointless when one of these failed earlier in the same run.
-DEPENDS = {"whisper_model": ("faster_whisper",), "nemotron_model": ("nemo_toolkit",)}
+DEPENDS = {"whisper_model": ("faster_whisper",), "nemotron_model": ("nemo_toolkit",),
+           "qwen_asr_model": ("qwen_asr_pkg",)}
+
+LOCAL_ENGINES = ("local", "qwen3")   # transcribe on this computer, so detect speakers here too
+
+
+def needed(req: str, engine: str) -> bool:
+    """Is a check with this "req" needed for the chosen engine? "speakers" is speaker detection,
+    which both local engines need (Gemini only uses it when present). Mirrors settings.js."""
+    return req == "always" or req == engine or (req == "speakers" and engine in LOCAL_ENGINES)
 
 # Same files start.sh / start.bat fetch.
 _RELEASES = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
@@ -116,9 +126,8 @@ def step_ffmpeg(report):
     pipeline.FFMPEG = ffmpeg_tools.ffmpeg_exe()  # pipeline resolved it at import, before it existed
 
 
-def whisper_cache_dir(model: str) -> Path:
-    """Where huggingface_hub keeps the model; honours HF_HOME / HF_HUB_CACHE.
-    faster-whisper downloads (and WhisperModel loads) from this same cache."""
+def hf_cache_dir(repo: str) -> Path:
+    """Where huggingface_hub keeps a model repo ("owner/name"); honours HF_HOME / HF_HUB_CACHE."""
     try:
         from huggingface_hub.constants import HF_HUB_CACHE
         hub = Path(HF_HUB_CACHE)
@@ -126,7 +135,12 @@ def whisper_cache_dir(model: str) -> Path:
         hub = Path(os.environ.get("HF_HUB_CACHE")
                    or os.environ.get("HUGGINGFACE_HUB_CACHE")
                    or Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub")
-    return hub / f"models--Systran--faster-whisper-{model}"
+    return hub / ("models--" + repo.replace("/", "--"))
+
+
+def whisper_cache_dir(model: str) -> Path:
+    """faster-whisper downloads (and WhisperModel loads) from the Hugging Face cache."""
+    return hf_cache_dir(f"Systran/faster-whisper-{model}")
 
 
 def _dir_size(path: Path) -> int:
@@ -208,6 +222,47 @@ def step_nemotron_model(report):
         stop.set()
 
 
+QWEN_TRANSFORMERS = "transformers>=5.13.0"   # first release with Qwen3-ASR built in
+
+
+def _ensure_torch(report):
+    """PyTorch if it is not there yet: the CUDA build with an NVIDIA card, the CPU build without."""
+    if importlib.util.find_spec("torch") is not None:
+        return
+    import nemo_diar
+    gpu = nemo_diar.gpu_info()["count"]
+    report(None, "PyTorch (" + ("CUDA build, ~2.5 GB" if gpu else "CPU build, ~200 MB") + ")")
+    _pip_install(["torch", "--index-url", TORCH_CUDA_INDEX if gpu else TORCH_CPU_INDEX], report)
+
+
+def step_qwen_asr_pkg(report):
+    """Qwen3-ASR through Transformers' own support. Not the `qwen-asr` package: it pins
+    transformers 4.57, which would break NeMo (Nemotron-3 speakers) in the same environment."""
+    _ensure_torch(report)
+    report(None, "Transformers with Qwen3-ASR")
+    _pip_install(["--upgrade", QWEN_TRANSFORMERS], report)
+    importlib.invalidate_caches()
+
+
+def step_qwen_asr_model(report):
+    """The chosen Qwen3-ASR checkpoint into the Hugging Face cache (about 4 GB for 1.7B, 2 GB for 0.6B)."""
+    import config
+    import qwen_asr
+    from huggingface_hub import snapshot_download
+    model = config.load().get("qwen_asr_model") or qwen_asr.DEFAULT_MODEL
+    stop = threading.Event()
+
+    def watch():
+        while not stop.wait(1.0):
+            report(None, _mb(_dir_size(qwen_asr.model_cache_dir(model))))
+
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        snapshot_download(qwen_asr.hf_repo(model))
+    finally:
+        stop.set()
+
+
 def step_yt_dlp(report):
     """The YouTube downloader, for the optional "YouTube links" setting. Always
     --upgrade: YouTube changes often, so the same step is also the fix when
@@ -228,6 +283,8 @@ def default_steps() -> dict:
         "emb_model": step_emb_model,
         "nemo_toolkit": step_nemo_toolkit,
         "nemotron_model": step_nemotron_model,
+        "qwen_asr_pkg": step_qwen_asr_pkg,
+        "qwen_asr_model": step_qwen_asr_model,
         "yt_dlp": step_yt_dlp,
     }
 
@@ -265,7 +322,7 @@ class Installer:
         checks, engine = self._checks()
         return [cid for cid in self._ordered(checks)
                 if cid in self._steps and not checks[cid]["ok"]
-                and checks[cid].get("req") in ("always", engine)]
+                and needed(checks[cid].get("req"), engine)]
 
     @staticmethod
     def _ordered(ids):

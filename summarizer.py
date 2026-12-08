@@ -63,11 +63,62 @@ def style_instructions(style: str, custom: str = "") -> str:
     return STYLES.get(style, STYLES[DEFAULT_STYLE])
 
 
-def _model_summarize(text: str, p: dict, style: str, custom: str) -> str:
+def split_text(text: str, size: int) -> list[str]:
+    """Cut the transcript into parts of at most `size` characters, between lines."""
+    parts, cur, n = [], [], 0
+    for line in text.splitlines():
+        line = line[:size]
+        if cur and n + len(line) + 1 > size:
+            parts.append("\n".join(cur))
+            cur, n = [], 0
+        cur.append(line)
+        n += len(line) + 1
+    if cur:
+        parts.append("\n".join(cur))
+    return parts
+
+
+_NOTES = ("These are lines {i} of {n} parts of one meeting transcript. Write compact notes of this part: "
+          "what was discussed, every decision, every action item with who owns it and any date, and the "
+          "numbers and names mentioned. Plain bullet points, no introduction. " + "{rule}")
+_FROM_NOTES = ("The meeting was too long to read in one go, so below are notes from its parts, in order. "
+               "Treat them as the whole meeting.")
+
+
+def _summarize_once(text: str, p: dict, style: str, custom: str, from_notes: bool = False) -> str:
     prompt = (f"You are summarizing a meeting transcript. {_LANGUAGE_RULE}\n\n"
               f"{style_instructions(style, custom)}\n\n"
-              f"Transcript:\n{text[:p['chars']]}")
+              + (f"{_FROM_NOTES}\n\nNotes:\n" if from_notes else "Transcript:\n") + text)
     return llm.chat([{"role": "user", "content": prompt}], p, temperature=0.3).strip()
+
+
+def _model_summarize(text: str, p: dict, style: str, custom: str, depth: int = 0) -> str:
+    """One request when the transcript fits the model's window; otherwise notes per part, then the
+    summary written from the notes (again in parts if even the notes do not fit)."""
+    if len(text) <= p["chars"]:
+        return _summarize_once(text, p, style, custom, from_notes=depth > 0)
+    if depth >= 3:
+        return _summarize_once(text[:p["chars"]], p, style, custom, from_notes=True)
+    parts = split_text(text, p["chars"])
+    notes = []
+    for i, part in enumerate(parts, 1):
+        ask = _NOTES.format(i=i, n=len(parts), rule=_LANGUAGE_RULE)
+        notes.append(llm.chat([{"role": "user", "content": f"{ask}\n\nTranscript part:\n{part}"}],
+                              p, temperature=0.2).strip())
+    return _model_summarize("\n\n".join(notes), p, style, custom, depth + 1)
+
+
+def _fit_and_summarize(text: str, p: dict, style: str, custom: str) -> str:
+    """Summarize; when the model says the request is too long for it, learn its limit and try again."""
+    for _ in range(3):
+        try:
+            return _model_summarize(text, p, style, custom)
+        except llm.ContextTooLong as e:
+            smaller = llm.learn_limit(p, e)
+            print(f"[summarizer] {p['model']} fits about {smaller} characters at a time; trying again in parts",
+                  flush=True)
+            p = dict(p, chars=smaller)
+    return _model_summarize(text, p, style, custom)
 
 
 def _sentences(text: str) -> list[str]:
@@ -128,8 +179,10 @@ def speaker_name(speaker_names: dict, spk: int) -> str:
 
 
 def summarize(segments: list[dict], speaker_names: dict, style: str | None = None,
-              custom: str | None = None) -> tuple[str, str]:
-    """Returns (summary_markdown, engine_name). style/custom default to the settings."""
+              custom: str | None = None, report: dict | None = None) -> tuple[str, str]:
+    """Returns (summary_markdown, engine_name). style/custom default to the settings.
+    When the AI model fails, the built-in summary comes back instead, and `report` (if given)
+    receives {"error": reason, "model": engine name} so the caller can say so."""
     import config
     cfg = config.load()
     style = style if style in STYLES or style == "custom" else cfg.get("summary_style", DEFAULT_STYLE)
@@ -138,11 +191,15 @@ def summarize(segments: list[dict], speaker_names: dict, style: str | None = Non
     if p and segments:
         text = "\n".join(f"{speaker_name(speaker_names, s['speaker'])}: {s['text']}" for s in segments)
         try:
-            out = _model_summarize(text, p, style, custom)
+            out = _fit_and_summarize(text, p, style, custom)
             if out:
                 return out, llm.engine_name(p)
+            failure = "the model returned an empty answer"
         except Exception as e:
             print(f"[summarizer] {p['kind']} model failed: {e}", flush=True)
+            failure = str(e) or type(e).__name__
+        if report is not None:
+            report.update(error=failure[:400], model=llm.engine_name(p))
     return extractive(segments, speaker_names), "extractive"
 
 

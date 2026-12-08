@@ -556,3 +556,5 @@ code.sinline { overflow-wrap: anywhere; }
   .cmp__row { grid-template-columns: 1fr; gap: var(--sp-1); }
   .cmp__row--head { display: none; }
 }
+
+.summary__note { margin-bottom: var(--sp-4); }
