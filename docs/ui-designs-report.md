@@ -69,7 +69,7 @@ Counted at 1280×800 with meetings already in the list. "Before" is `main`. The 
 | Find a moment across meetings | 1 click into search, type | 0 clicks: `/` focuses search on Home, as it already did inside a meeting. In Meja the search is also beside the open meeting |
 | Export, usual format | 1 | 1 |
 | Export, another format | 3 (open menu, pick format, Download) | 2 (open menu, pick format: it downloads) |
-| Change the engine | 3 (gear, Transcription tab, engine) | 2 (click the engine name in the "Ready" line, engine) |
+| Change the engine | 3 (gear, Transcription tab, engine) | 2 (click the engine indicator in the top bar, engine) |
 | Switch design | not possible | 2 (gear, design) |
 
 ## What the audit found, and what was fixed
@@ -99,6 +99,10 @@ Found by the independent review of the finished work, and fixed:
 - On a touch screen wide enough for Meja's two panes, several buttons in the list were 28 to 32px. They are 44px on touch.
 - Scrolling Meja's list paused "follow playback" in the transcript. It no longer does.
 - If the language files failed to load, the page stayed hidden for the full 2 seconds. It is released at once.
+
+## Changed after the first review
+
+At your request the "Ready · local engine on …" line and the "Audio stays on this machine…" line were removed from Home. In their place the top bar shows which engine is in use: a chip icon with "Local · GPU" or "Local · CPU", or a cloud icon with "Cloud" (outlined, since that is the state where audio leaves the computer). Clicking it opens Settings → Transcription. On a phone it is the icon alone, and inside a meeting on a phone it is hidden because the back link needs the room. The Home screenshots above were taken before this change and still show the two lines. The two YouTube descriptions in Settings were also shortened to one line each.
 
 ## Tests
 

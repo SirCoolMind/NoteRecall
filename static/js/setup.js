@@ -137,9 +137,14 @@ export function registerSetup(Alpine) {
     get canInstall() {
       return !this.running && this.missing.some((r) => r.auto && !(r.item && r.item.state === "done"));
     },
-    get readyText() {
-      if (this.engine === "gemini") return this.t("setup.ready.cloud");
-      return this.t(this.compute === "gpu" ? "setup.ready.gpu" : "setup.ready.cpu");
+    // The engine, for the indicator in the top bar: short on the chip, in full for its label.
+    get engineShort() {
+      if (this.engine === "gemini") return this.t("engine.chip.cloud");
+      return this.t(this.compute === "gpu" ? "engine.chip.gpu" : "engine.chip.cpu");
+    },
+    get engineText() {
+      if (this.engine === "gemini") return this.t("engine.full.cloud");
+      return this.t(this.compute === "gpu" ? "engine.full.gpu" : "engine.full.cpu");
     },
     get countText() {
       const n = this.missing.length;

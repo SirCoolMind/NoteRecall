@@ -511,6 +511,7 @@ NoteRecall ships three visual designs. They share one copy of the markup (`stati
 These came with the shared fixes and apply to Jadual Siaran too. A design may restyle them. It may not remove the behaviour.
 
 - The Settings modal is one fixed size on every tab: `min(720px, 85dvh)` tall, full screen on phones. Its body scrolls and reserves its scrollbar gutter.
+- Settings stays short. Every tab except About fits the modal without scrolling at desktop width, in both languages. A single control sits on one row with its label on the left (`.field--inline`, `.choices--inline`, a 9rem label column); a two-option group sits side by side (`.choices--pair`); below 560px both stack. A section has no intro paragraph: the heading names it. An option gets at most one short line of description, and a description that only repeats the option's name is left out.
 - Nothing shifts on load. The boot gate `html.is-booting` hides the view and the masthead tools until the language, the setup state and the list are ready, with a 2 second fallback.
 - The upload note has reserved room: the status band keeps its height whether or not it has anything to say.
 - Once meetings exist, the drop slot goes compact so rows show on the first screen.
@@ -519,7 +520,7 @@ These came with the shared fixes and apply to Jadual Siaran too. A design may re
 - Every transcript line has a direct edit (pencil) button beside its menu button.
 - Choosing an export format downloads it at once.
 - The tabs and the transcript search stick under the ribbon (from 721px wide), and the tab row keeps its height on Summary, where the search box keeps its room unseen.
-- The engine name in the ready line links to Settings, Transcription.
+- The masthead carries an engine chip once setup is ready: a chip icon with "Local · GPU" or "Local · CPU", or a cloud icon with "Cloud". It links to Settings, Transcription. The Cloud state is the outlined one, because it means audio leaves the computer. Below 720px it is the icon alone, and it is hidden inside a meeting, where the back link needs the room. Home has no ready line and no privacy line; the chip replaces both.
 - Theme and design both follow `[data-theme]` and `prefers-color-scheme`.
 
 ## Jadual Siaran (default)
@@ -602,7 +603,7 @@ The palette is a cool listing paper with navy structure, one red signal lamp, an
 
 ### Layout
 
-The layout is a single centred column up to 1200px wide, with 24px side padding (16px below 720px) under a sticky 64px masthead. Spacing sits on a 4px base: 4, 8, 12, 16, 24, 32, 48 and 64px. Home stacks a one-line readiness status (or the full readiness panel), then the full-width drop slot, a privacy line, and the schedule groups.
+The layout is a single centred column up to 1200px wide, with 24px side padding (16px below 720px) under a sticky 64px masthead. Spacing sits on a 4px base: 4, 8, 12, 16, 24, 32, 48 and 64px. Home stacks the readiness panel (only while setup is unfinished), then the full-width drop slot and the schedule groups. Which engine is in use is shown by the chip in the masthead.
 
 A schedule row is a three-column grid: the length slot (8.75rem), title with a date-and-time meta line and the quick-summary area, and the status cell (pill, plus the eye button on ready rows). The row in focus expands beneath, indented to the title column, to show the stage, the time left and the striped progress bar. Below 900px the slot face sits above the title and the status cell drops beside the body. Above the schedule sits a toolbar (search, All / Ready / In progress / Failed segmented filter, result count); finished rows load 30 at a time under month headings with a "Show more (N left)" button.
 
@@ -799,7 +800,7 @@ Graphite and pine with one highlighter. The light values are the defaults; the d
 
 A full-width page up to 1680px (`--page-max`), 24px side padding (16px below 720px), under a sticky 48px masthead (`--masthead-h`). Spacing is the same 4px scale. Controls are 36px tall (`--target`), 44px under `pointer: coarse`, where list rows also grow from 40px to 48px (`--row-h`).
 
-**Home.** A one-line ready line, a drop strip, a privacy line, a toolbar (search up to 28rem, the filter, the count), then the list. On first run the strip is a roomy dashed bench slot. Once meetings exist it is one compact strip (icon, title, button, hint or upload status) and, from 1240px wide, the options join the same line.
+**Home.** A drop strip, a toolbar (search up to 28rem, the filter, the count), then the list. On first run the strip is a roomy dashed bench slot. Once meetings exist it is one compact strip (icon, title, button, hint or upload status) and, from 1240px wide, the options join the same line.
 
 **The list.** Each row is a five-column grid: title (flexible, at least 12rem), date (10.5rem), length (5.5rem, right-aligned), quick summary (one truncated line) and status (9.5rem). Rows are at least 40px and separated by hairlines; the pencil appears on hover or focus (always on touch). Below 900px a row becomes two lines (title and status, then date and length) and the quick summary is hidden. Group titles are 14px/600 in `ink-2`.
 
@@ -960,7 +961,7 @@ A white page on a lilac-grey desk with violet ink. The light values are the defa
 
 A single sheet: `.page` and `.meeting` are `--page-max` (60rem) wide, centred on the desk, with a 32px inner margin (16px under 720px). The masthead is 56px (`--masthead-h`), in the desk colour, with a hairline beneath. The sheet starts 16px (Home) or 24px (meeting) below it and ends 64px above the bottom. Under 720px the sheet goes edge to edge, with no margin, radius or shadow.
 
-**Home.** The ready line, a quiet dashed tray (the drop slot: roomy on first run, compact once meetings exist), the privacy line, the toolbar and the register. Group titles are Literata with a strong hairline beneath.
+**Home.** A quiet dashed tray (the drop slot: roomy on first run, compact once meetings exist), the toolbar and the register. Group titles are Literata with a strong hairline beneath.
 
 **The register.** One numbered list across every group (a CSS counter on the schedule mount, advanced by each row). Each entry is a grid: a 2.75rem number column (two digits, right-aligned, `ink-2`), the title in Literata, a line of date, a middle dot and length, one line of quick summary, and the status stamp and eye button on the right. Under 720px the number column is 2rem and the stamp drops below the summary. The open entry has the wash.
 

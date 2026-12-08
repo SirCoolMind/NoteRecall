@@ -563,3 +563,9 @@
     .line, .drop-slot, .plate-btn { transition: none; }
   }
 }
+
+:root[data-design="minit"] {
+  & .upd-chip.eng-chip { border-color: transparent; color: var(--ink-2); }
+  & .upd-chip.eng-chip:hover, & .upd-chip.eng-chip.is-cloud { border-color: var(--rule-strong); color: var(--ink); }
+  & .upd-chip.eng-chip .icon { color: inherit; }
+}

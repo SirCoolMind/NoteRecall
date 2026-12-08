@@ -691,7 +691,7 @@
   & .tabs-wrap .tabs { gap: 0; padding: 0 var(--sp-3); }
   & .smodal__body { padding: var(--sp-4) var(--sp-5); }
 
-  & .dset { padding: var(--sp-4) 0 var(--sp-4); border-top: 1px solid var(--rule); }
+  & .dset { padding: var(--sp-2) 0 var(--sp-1); border-top: 1px solid var(--rule); }
   & .dset__head { gap: var(--sp-3); min-height: var(--target); margin-bottom: var(--sp-1); }
   & .dset__title { font: 600 var(--fs-heading)/var(--lh-tight) var(--font-body); }
   & .fstate { min-height: var(--target); gap: 4px; color: var(--ink-2); font: 500 var(--fs-small)/1.2 var(--font-body); }
@@ -709,6 +709,9 @@
   & .choices { gap: 6px; margin: 0 0 var(--sp-3); }
   & .choices > legend { padding: 0; margin-bottom: var(--sp-1); }
   & .choices--row { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
+  & .choices--pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  & .choices--inline > legend { margin: 0 var(--sp-1) 0 0; }
+  @media (max-width: 560px) { & .choices--pair { grid-template-columns: minmax(0, 1fr); } }
   & .choice {
     gap: var(--sp-2); min-height: var(--target); padding: var(--sp-2) var(--sp-3);
     background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-control);
@@ -969,4 +972,11 @@
     & .seg__btn { min-width: 44px; }
     & .row__edit, & body[data-view="meeting"] .page .row__edit { width: 44px; height: 44px; }
   }
+}
+
+:where(:root[data-design="meja"]) {
+  & .upd-chip.eng-chip { border-color: transparent; color: var(--on-masthead); }
+  & .upd-chip.eng-chip:hover, & .upd-chip.eng-chip.is-cloud { border-color: var(--on-masthead-2); }
+  & .upd-chip.eng-chip .icon { color: inherit; }
+  & .upd-chip.eng-chip.is-cloud .icon { color: var(--mark); }
 }

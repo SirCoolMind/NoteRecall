@@ -324,8 +324,8 @@
 }
 
 /* ---- settings contents: sections divided by hairlines, every field autosaves ---- */
-.dset { padding: var(--sp-6) 0 var(--sp-5); border-top: 1px solid var(--rule); }
-.dset__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--target); margin-bottom: var(--sp-2); }
+.dset { padding: var(--sp-3) 0 var(--sp-1); border-top: 1px solid var(--rule); }
+.dset__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--target); margin-bottom: var(--sp-1); }
 .dset__title { margin: 0; font: 700 var(--fs-heading)/var(--lh-tight) var(--font-slot); }
 
 /* Saved / saving / not saved, next to the section title. Reserved space so nothing jumps. */
@@ -343,12 +343,12 @@
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Option tiles: a native radio inside a label, so the whole tile is the target. */
-.choices { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-4); padding: 0; border: 0; min-width: 0; }
+.choices { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: 0; border: 0; min-width: 0; }
 .choices--row { grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); align-items: stretch; }
 .choices--row > legend { grid-column: 1 / -1; margin-bottom: 0; }
 .choice {
   display: flex; align-items: flex-start; gap: var(--sp-3); min-height: var(--target); box-sizing: border-box;
-  padding: var(--sp-3) var(--sp-4); cursor: pointer;
+  padding: var(--sp-2) var(--sp-3); cursor: pointer;
   background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: var(--r-control);
   transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out);
 }
@@ -357,13 +357,13 @@
 .choice input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; cursor: pointer; }
 .choice--short { align-items: center; }
 .choice--short input { margin: 0; }
-.choice__text { display: grid; gap: var(--sp-1); min-width: 0; }
+.choice__text { display: grid; gap: 2px; min-width: 0; }
 .choice__name { font-weight: 600; }
 .choice__desc { color: var(--ink-2); font-size: var(--fs-small); }
 .choice:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 .choice input:focus-visible { outline: none; }
 
-.field { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-4); }
+.field { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
 .field__label { font: 600 var(--fs-small)/1.2 var(--font-slot); color: var(--ink); padding: 0; margin-bottom: var(--sp-1); }
 .field__row { display: flex; gap: var(--sp-2); align-items: stretch; }
 .field__row .input { flex: 1 1 auto; min-width: 0; }
@@ -381,12 +381,12 @@
 .field__row .btn { flex: none; white-space: nowrap; }
 
 .dhint { margin: var(--sp-2) 0 0; color: var(--ink-2); font-size: var(--fs-small); max-width: var(--measure); }
-.dhint--top { margin: 0 0 var(--sp-4); }
-.dhint + .field { margin-top: var(--sp-4); }
-.warn + .dhint { margin-top: var(--sp-3); margin-bottom: var(--sp-4); }
+.dhint--top { margin: 0 0 var(--sp-3); }
+.dhint + .field { margin-top: var(--sp-3); }
+.warn + .dhint { margin-top: var(--sp-2); margin-bottom: var(--sp-3); }
 .dlink { display: inline-flex; align-items: center; min-height: var(--target); font-size: var(--fs-small); font-weight: 500; }
 
-.dnote { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-4); font-weight: 500; }
+.dnote { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-3); font-weight: 500; }
 .dnote .icon { width: 20px; height: 20px; margin-top: 2px; }
 .dnote--plain { color: var(--ink-2); font-weight: 400; font-size: var(--fs-small); }
 
@@ -411,7 +411,7 @@
 
 .dsummary { margin: 0 0 var(--sp-3); font-weight: 600; }
 .checks { list-style: none; margin: 0 0 var(--sp-3); padding: 0; border: 1px solid var(--rule); border-radius: var(--r-slot); }
-.check { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; min-height: var(--target); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--rule); }
+.check { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; min-height: 36px; padding: var(--sp-1) var(--sp-3); border-top: 1px solid var(--rule); }
 .check:first-child { border-top: 0; }
 .check .icon { width: 20px; height: 20px; }
 .check__state { font: 700 var(--fs-meta)/1 var(--font-slot); letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink-2); }
@@ -421,9 +421,9 @@
 
 .prose { margin: 0 0 var(--sp-3); max-width: var(--measure); }
 .prose--list { padding-left: var(--sp-5); }
-.prose--list li { margin-bottom: var(--sp-2); }
+.prose--list li { margin-bottom: var(--sp-1); }
 .prose .link { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
-.prose__h { margin: var(--sp-5) 0 var(--sp-2); font: 700 var(--fs-body)/var(--lh-tight) var(--font-slot); }
+.prose__h { margin: var(--sp-4) 0 var(--sp-1); font: 700 var(--fs-body)/var(--lh-tight) var(--font-slot); }
 
 /* ---- narrower than the 1024px design target: stay usable, never scroll sideways ---- */
 @media (max-width: 720px) {
@@ -514,10 +514,10 @@
 }
 
 /* Speaker-detection model list: the active model is marked; a future model joins as another row. */
-.models { list-style: none; margin: 0 0 var(--sp-4); padding: 0; border: 1px solid var(--rule); border-radius: var(--r-slot); }
-.model { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--target); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--rule); }
+.models { list-style: none; margin: 0 0 var(--sp-3); padding: 0; border: 1px solid var(--rule); border-radius: var(--r-slot); }
+.model { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--target); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--rule); }
 .model:first-child { border-top: 0; }
-.model__text { display: grid; gap: var(--sp-1); min-width: 0; }
+.model__text { display: grid; gap: 2px; min-width: 0; }
 .model__name { font-weight: 600; overflow-wrap: anywhere; }
 .model__desc { color: var(--ink-2); font-size: var(--fs-small); }
 .model .pill { flex: none; }
@@ -525,7 +525,7 @@
 /* Settings -> Speakers: Nemotron-3 soft gate and install. */
 .nemo__text { margin: 0; max-width: var(--measure); }
 .nemo__actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
-.nemo__setup { display: grid; gap: var(--sp-3); justify-items: start; margin: 0 0 var(--sp-4); }
+.nemo__setup { display: grid; gap: var(--sp-2); justify-items: start; margin: 0 0 var(--sp-3); }
 .nemo__setup .dnote { margin: 0; }
 .nemo__setup .bar { width: 100%; max-width: var(--measure); }
 
@@ -604,3 +604,22 @@ a.setup-line__text:hover { text-decoration-style: solid; }
 .dropveil .icon { width: 48px; height: 48px; }
 .home.has-meetings .privacy { margin-top: var(--sp-3); }
 .home.has-meetings .toolbar { margin-top: var(--sp-4); }
+
+/* Settings stays short: a label sits beside its control, and two-option groups sit side by side.
+   Below 560px both fall back to one column. */
+.field--inline { grid-template-columns: 9rem minmax(0, 1fr); align-items: center; column-gap: var(--sp-3); }
+.field--inline > .field__label { margin-bottom: 0; }
+.field--inline > .dhint, .field--inline > .ktest { grid-column: 2; margin-top: 0; }
+.field--inline > .dhint > .dlink { margin-left: var(--sp-2); }
+.choices--inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.choices--inline > legend { float: left; flex: 0 0 9rem; margin: 0 var(--sp-1) 0 0; }
+.choices--inline > .choice { flex: 1 1 0; min-width: 0; }
+.choices--pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+@media (max-width: 560px) {
+  .field--inline { grid-template-columns: minmax(0, 1fr); }
+  .field--inline > .dhint, .field--inline > .ktest { grid-column: 1; }
+  .choices--inline > legend { flex-basis: 100%; }
+  .choices--inline > .choice { flex: 1 1 auto; gap: var(--sp-2); padding: var(--sp-2); }
+  .choices--inline .choice__name { white-space: nowrap; }
+  .choices--pair { grid-template-columns: minmax(0, 1fr); }
+}

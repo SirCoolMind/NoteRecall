@@ -37,6 +37,11 @@
              :aria-label="$t('upd.chip.aria', { version: $store.update.latest })" :title="$t('upd.chip.aria', { version: $store.update.latest })">
             <span x-icon="'download'"></span><span class="upd-chip__text" x-text="$t('upd.chip')"></span>
           </a>
+          <a class="upd-chip eng-chip" href="#settings/transcription" x-show="$store.setup.ready" x-cloak
+             :class="{ 'is-cloud': $store.setup.engine === 'gemini' }"
+             :aria-label="$t('engine.chip.aria', { engine: $store.setup.engineText })" :title="$t('engine.chip.aria', { engine: $store.setup.engineText })">
+            <span x-icon="$store.setup.engine === 'gemini' ? 'cloud' : 'cpu'"></span><span class="upd-chip__text" x-text="$store.setup.engineShort"></span>
+          </a>
           <div class="seg" role="group" :aria-label="$t('lang.group')">
             <button type="button" class="seg__btn" lang="ms"
                     :aria-pressed="$store.i18n.lang === 'ms'" :aria-label="$t('lang.ms')" :title="$t('lang.ms')"
@@ -66,12 +71,6 @@
     <main id="view" class="view" tabindex="-1">
       <div class="page" x-show="!$store.route.id">
         <div data-mount="setup-panel" x-data="{ s: $store.setup }">
-        <p class="setup-line" x-show="s.ready" x-cloak>
-          <span x-icon="'check'"></span>
-          <a class="setup-line__text" href="#settings/transcription" x-text="s.readyText"></a>
-          <a class="setup-line__link" href="#settings/checks" x-text="$t('setup.ready.details')"></a>
-        </p>
-
         <section class="setup" x-show="s.blocked" x-cloak aria-labelledby="setup-title">
           <div class="setup__head">
             <div class="setup__intro">
@@ -216,8 +215,6 @@
               </p>
             </div>
           </div>
-          <p class="privacy" x-text="$t('home.privacy')"></p>
-
           <div class="sr-only" role="status" aria-live="polite" x-text="announcement"></div>
 
           <div data-mount="schedule" x-show="loaded && items.length" x-cloak>
@@ -918,9 +915,7 @@
             <button type="button" class="fstate__retry" x-show="sec.defaults.state === 'error'" @click="retry('defaults')" x-text="$t('set.retry')"></button>
           </p>
         </div>
-        <p class="dhint dhint--top" x-text="$t('set.defaults.hint')"></p>
-
-        <div class="field">
+        <div class="field field--inline">
           <span class="field__label" id="set-lang" x-text="$t('home.opt.language')"></span>
           <div x-segmented="{ labelledby: 'set-lang', options: $segOptions('language'), value: defaultLanguage, onChange: (v) => setDefaults('defaults', { default_language: v }) }"></div>
         </div>
@@ -936,8 +931,6 @@
             <button type="button" class="fstate__retry" x-show="sec.links.state === 'error'" @click="retry('links')" x-text="$t('set.retry')"></button>
           </p>
         </div>
-        <p class="dhint dhint--top" x-text="$t('set.links.hint')"></p>
-
         <div class="choices">
           <label class="choice" :class="{ 'is-on': youtubeLinks }">
             <input type="checkbox" id="set-links-on" :checked="youtubeLinks" @change="setLinks($event.target.checked)">
@@ -975,7 +968,7 @@
           </p>
         </div>
 
-        <fieldset class="choices choices--row">
+        <fieldset class="choices choices--row choices--inline">
           <legend class="field__label" x-text="$t('lang.group')"></legend>
           <label class="choice choice--short" :class="{ 'is-on': $store.i18n.lang === 'ms' }">
             <input type="radio" name="uilang" :checked="$store.i18n.lang === 'ms'" @change="setLang('ms')">
@@ -987,7 +980,7 @@
           </label>
         </fieldset>
 
-        <fieldset class="choices choices--row">
+        <fieldset class="choices choices--row choices--inline">
           <legend class="field__label" x-text="$t('set.theme.label')"></legend>
           <label class="choice choice--short" :class="{ 'is-on': $store.theme.mode === 'light' }">
             <input type="radio" name="theme" :checked="$store.theme.mode === 'light'" @change="setTheme('light')">
@@ -1003,28 +996,19 @@
           </label>
         </fieldset>
 
-        <fieldset class="choices" id="set-design">
+        <fieldset class="choices choices--row choices--inline" id="set-design">
           <legend class="field__label" x-text="$t('set.design.label')"></legend>
-          <label class="choice" :class="{ 'is-on': $store.design.value === 'jadual' }">
+          <label class="choice choice--short" :class="{ 'is-on': $store.design.value === 'jadual' }">
             <input type="radio" name="design" :checked="$store.design.value === 'jadual'" @change="setDesign('jadual')">
-            <span class="choice__text">
-              <span class="choice__name" x-text="$t('set.design.jadual')"></span>
-              <span class="choice__desc" x-text="$t('set.design.jadual.desc')"></span>
-            </span>
+            <span class="choice__name" x-text="$t('set.design.jadual')"></span>
           </label>
-          <label class="choice" :class="{ 'is-on': $store.design.value === 'meja' }">
+          <label class="choice choice--short" :class="{ 'is-on': $store.design.value === 'meja' }">
             <input type="radio" name="design" :checked="$store.design.value === 'meja'" @change="setDesign('meja')">
-            <span class="choice__text">
-              <span class="choice__name" x-text="$t('set.design.meja')"></span>
-              <span class="choice__desc" x-text="$t('set.design.meja.desc')"></span>
-            </span>
+            <span class="choice__name" x-text="$t('set.design.meja')"></span>
           </label>
-          <label class="choice" :class="{ 'is-on': $store.design.value === 'minit' }">
+          <label class="choice choice--short" :class="{ 'is-on': $store.design.value === 'minit' }">
             <input type="radio" name="design" :checked="$store.design.value === 'minit'" @change="setDesign('minit')">
-            <span class="choice__text">
-              <span class="choice__name" x-text="$t('set.design.minit')"></span>
-              <span class="choice__desc" x-text="$t('set.design.minit.desc')"></span>
-            </span>
+            <span class="choice__name" x-text="$t('set.design.minit')"></span>
           </label>
         </fieldset>
       </section>
@@ -1042,7 +1026,7 @@
           </p>
         </div>
 
-        <fieldset class="choices">
+        <fieldset class="choices choices--pair">
           <legend class="sr-only" x-text="$t('set.engine.group')"></legend>
           <label class="choice" :class="{ 'is-on': engine === 'local' }">
             <input type="radio" name="engine" :checked="engine === 'local'" @change="setEngine('local')">
@@ -1060,10 +1044,6 @@
           </label>
         </fieldset>
 
-        <p class="dnote dnote--plain" x-show="engine === 'local'">
-          <span x-icon="'check'"></span><span x-text="$t('set.engine.local_note')"></span>
-        </p>
-
         <div x-show="engine === 'gemini'" x-cloak>
           <div class="warn" role="note">
             <span x-icon="'alert-triangle'"></span>
@@ -1071,7 +1051,7 @@
           </div>
           <p class="dhint" x-text="$t('set.engine.gemini_only')"></p>
 
-          <div class="field">
+          <div class="field field--inline">
             <label class="field__label" for="set-key" x-text="$t('set.key.label')"></label>
             <div class="field__row">
               <input id="set-key" class="input" type="password" autocomplete="off" spellcheck="false"
@@ -1079,15 +1059,15 @@
                      :placeholder="hasKey ? $t('set.key.placeholder_replace') : $t('set.key.placeholder')">
               <button type="button" class="btn" @click="testKey()" :disabled="keyTest && keyTest.state === 'testing'" x-text="$t('set.key.test')"></button>
             </div>
-            <p class="dhint" x-text="hasKey ? $t('set.key.saved', { tail: keyTail }) : $t('set.key.none')"></p>
+            <p class="dhint"><span x-text="hasKey ? $t('set.key.saved', { tail: keyTail }) : $t('set.key.none')"></span>
+              <a class="dlink" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" x-text="$t('set.key.get')"></a></p>
             <p class="ktest" :class="keyTest ? 'is-' + keyTest.state : ''" role="status" aria-live="polite" x-show="keyTest" x-cloak>
               <span x-icon="keyTestIcon"></span>
               <span><span x-text="keyTestText"></span><span class="ktest__detail" x-show="keyTest && keyTest.detail" x-text="keyTest ? keyTest.detail : ''"></span></span>
             </p>
-            <a class="dlink" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" x-text="$t('set.key.get')"></a>
           </div>
 
-          <div class="field">
+          <div class="field field--inline">
             <label class="field__label" for="set-model" x-text="$t('set.model.label')"></label>
             <input id="set-model" class="input" type="text" autocomplete="off" spellcheck="false"
                    x-model="geminiModel" @input.debounce.700ms="saveModel()">
@@ -1106,7 +1086,7 @@
           </p>
         </div>
 
-        <fieldset class="choices">
+        <fieldset class="choices choices--pair">
           <legend class="sr-only" x-text="$t('set.device.group')"></legend>
           <label class="choice" :class="{ 'is-on': device === 'auto' }">
             <input type="radio" name="device" :checked="device === 'auto'" @change="setDevice('auto')">
@@ -1124,7 +1104,7 @@
           </label>
         </fieldset>
 
-        <div class="field">
+        <div class="field field--inline">
           <label class="field__label" for="set-whisper" x-text="$t('set.whisper.label')"></label>
           <span class="select">
             <select id="set-whisper" class="select__el" :value="whisperModel" @change="setWhisper($event.target.value)">
@@ -1160,9 +1140,8 @@
             <button type="button" class="fstate__retry" x-show="sec.spkmodel.state === 'error'" @click="retry('spkmodel')" x-text="$t('set.retry')"></button>
           </p>
         </div>
-        <p class="dhint dhint--top" x-text="$t('set.spk.hint')"></p>
 
-        <fieldset class="choices">
+        <fieldset class="choices choices--pair">
           <legend class="sr-only" x-text="$t('set.spk.title')"></legend>
           <label class="choice" :class="{ 'is-on': diarizer === 'standard' && !nemoConfirm }">
             <input type="radio" name="diarizer" value="standard" :checked="diarizer === 'standard'" @change="setDiarizer('standard')">
@@ -1219,11 +1198,10 @@
             <button type="button" class="fstate__retry" x-show="sec.speakers.state === 'error'" @click="retry('speakers')" x-text="$t('set.retry')"></button>
           </p>
         </div>
-        <p class="dhint dhint--top" x-text="$t('set.spk.count.hint')"></p>
-
-        <div class="field">
+        <div class="field field--inline">
           <span class="field__label" id="set-speakers" x-text="$t('home.opt.speakers')"></span>
           <div x-segmented="{ labelledby: 'set-speakers', options: $segOptions('speakers'), value: defaultSpeakers, onChange: (v) => setDefaults('speakers', { default_speakers: Number(v) }) }"></div>
+          <p class="dhint" x-text="$t('set.spk.count.hint')"></p>
         </div>
       </section>
       </div>
@@ -1233,7 +1211,6 @@
         <div class="dset__head">
           <h3 class="dset__title" id="h-sumprov" x-text="$t('set.sum.title')"></h3>
         </div>
-        <p class="dhint dhint--top" x-text="$t('set.sum.hint')"></p>
         <ul class="models" :aria-label="$t('set.sum.title')">
           <li class="model">
             <span class="model__text">

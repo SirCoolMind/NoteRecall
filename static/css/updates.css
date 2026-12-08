@@ -55,3 +55,12 @@
 .upd__restart .icon { width: 22px; height: 22px; margin-top: 1px; flex: none; }
 .upd__manual { margin-top: var(--sp-4); max-width: var(--measure); }
 .upd__p { margin: var(--sp-1) 0 0; font-weight: 400; }
+
+/* ---- which engine is in use: a quiet chip in the top bar, a link to its setting ---- */
+.upd-chip.eng-chip { border-color: transparent; }
+.upd-chip.eng-chip:hover { border-color: var(--on-masthead-2); }
+.upd-chip.eng-chip .icon { color: inherit; }
+/* Cloud means audio leaves this computer, so that state is the one that is outlined. */
+.upd-chip.eng-chip.is-cloud { border-color: var(--on-masthead-2); }
+/* A phone bar has no room for it beside the back link: inside a meeting it waits on Home. */
+@media (max-width: 720px) { body[data-view="meeting"] .upd-chip.eng-chip { display: none; } }
