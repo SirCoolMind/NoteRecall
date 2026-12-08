@@ -5,7 +5,7 @@
 import { SPEAKER_CHOICES } from "./segmented.js";
 import { notifyState, setNotify } from "./notify.js";
 
-const SECTIONS = ["engine", "device", "defaults", "links", "speakers", "spkmodel", "interface", "ai", "style", "vocab", "notify", "watch"];
+const SECTIONS = ["engine", "device", "defaults", "links", "speakers", "spkmodel", "interface", "ai", "style", "vocab", "notify", "watch", "voices"];
 const NEMO_STEPS = ["nemo_toolkit", "nemotron_model"];
 const SAVED_VISIBLE_MS = 2500;
 const TEXT_DEBOUNCE_MS = 700;
@@ -54,6 +54,8 @@ export function registerSettings(Alpine) {
     vocabulary: "",         // names and terms, one per line
     notify: notifyState(),  // on | off | blocked | unsupported (kept in this browser)
     watchFolder: "",
+    rememberVoices: false,
+    voiceList: [],          // from /api/voices: [{ name, count }]
     watchInfo: null,        // from /api/watch: { state, path, last_added, every }
     restoring: false,
     hasPassword: false,
@@ -113,6 +115,7 @@ export function registerSettings(Alpine) {
       this.summaryPrompt = cfg.summary_prompt || "";
       this.vocabulary = cfg.vocabulary || "";
       this.watchFolder = cfg.watch_folder || "";
+      this.rememberVoices = cfg.remember_voices === true;
       this.hasPassword = cfg.has_password === true;
       this.noteKey(cfg);
     },
@@ -128,7 +131,7 @@ export function registerSettings(Alpine) {
     },
 
     // The modal just opened: read the live status again.
-    onOpen() { this.notify = notifyState(); this.loadWatch(); return this.refreshStatus(); },
+    onOpen() { this.notify = notifyState(); this.loadWatch(); this.loadVoices(); return this.refreshStatus(); },
 
     // ---------------------------------------------------------------- watch folder
     async loadWatch() {
@@ -199,6 +202,23 @@ export function registerSettings(Alpine) {
         this.restoreNote = { kind: "bad", text: this.t("set.key.net") };
       }
       this.restoring = false;
+    },
+
+    // ---------------------------------------------------------------- remembered voices
+    async loadVoices() {
+      try { this.voiceList = await (await fetch("/api/voices")).json(); } catch (e) { this.voiceList = []; }
+    },
+    setVoices(on) {
+      this.rememberVoices = on;
+      this.send("voices", { remember_voices: on });
+    },
+    async forgetVoice(name) {
+      const ask = name === null ? this.t("set.voices.confirm_all") : this.t("set.voices.confirm", { name });
+      if (!window.confirm(ask)) return;
+      const url = name === null ? "/api/voices" : "/api/voices/" + encodeURIComponent(name);
+      try { await fetch(url, { method: "DELETE" }); } catch (e) { /* the list below says what is left */ }
+      await this.loadVoices();
+      this.flash("voices");
     },
 
     async toggleNotify(on) {

@@ -673,3 +673,9 @@ button.tag:hover { color: var(--ink); border-color: var(--ink-2); }
 /* Backup and restore buttons */
 .backup__actions { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
 .backup__actions .btn { display: inline-flex; align-items: center; gap: var(--sp-2); text-decoration: none; color: inherit; }
+.voices { list-style: none; margin: var(--sp-3) 0; padding: 0; max-width: var(--measure); }
+.voices__row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--rule); }
+.voices__row:last-child { border-bottom: 1px solid var(--rule); }
+.voices__name { font-weight: 600; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.voices__count { color: var(--ink-2); font-size: var(--fs-small); }
+#set-voices .choices { margin-bottom: var(--sp-3); }

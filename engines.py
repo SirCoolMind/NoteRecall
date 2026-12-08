@@ -306,9 +306,11 @@ def transcribe_gemini(audio_path: Path, work_dir: Path, language: str | None,
     status_cb("diarizing", 88)
     speakers_by = "gemini (per chunk)"
     diarizer = fallback = None
+    prints = {}
     try:
         if pl.SEG_MODEL.exists() and pl.EMB_MODEL.exists():
-            turns, diarizer = pl.diarize_labeled(pl.load_wav(wav), cfg.get("num_speakers") or None,
+            audio = pl.load_wav(wav)
+            turns, diarizer = pl.diarize_labeled(audio, cfg.get("num_speakers") or None,
                                                  lambda f: status_cb("diarizing", 88 + f * 6))
             fallback = pl.last_fallback
             if turns:
@@ -316,6 +318,7 @@ def transcribe_gemini(audio_path: Path, work_dir: Path, language: str | None,
                     s["speaker"] = -1
                 pl.assign_speakers(all_segs, turns)
                 speakers_by = "local diarization"
+                prints = pl.voiceprints(audio, all_segs)
     except Exception as e:
         print(f"[gemini] local diarization unavailable ({e}); using Gemini labels", flush=True)
     wav.unlink(missing_ok=True)
@@ -335,7 +338,8 @@ def transcribe_gemini(audio_path: Path, work_dir: Path, language: str | None,
             "num_speakers": len({s["speaker"] for s in all_segs}),
             "speakers_by": speakers_by, "chunks": len(chunks),
             "diarizer": diarizer if speakers_by == "local diarization" else None,
-            "diarizer_fallback": fallback if speakers_by == "local diarization" else None}
+            "diarizer_fallback": fallback if speakers_by == "local diarization" else None,
+            "voiceprints": prints}
 
 
 def test_key(api_key: str, model: str) -> dict:

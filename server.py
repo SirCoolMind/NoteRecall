@@ -37,6 +37,7 @@ import exports as exports_mod
 import watch as watch_mod
 import backup as backup_mod
 import auth as auth_mod
+import voices as voices_mod
 import updater as updater_mod
 from version import __version__
 
@@ -115,6 +116,30 @@ def merge_user_fields(mid: str, meta: dict, skip=()):
     for k in USER_FIELDS:
         if k in disk and k not in skip:
             meta[k] = disk[k]
+
+
+def _recognise(meta: dict, prints: dict):
+    """Fill in names for speakers who sound like a voice named in an earlier meeting
+    (only when "Recognise speakers" is on, and never over a name the user gave)."""
+    if not prints or not config.load().get("remember_voices"):
+        return {}
+    names = meta.setdefault("speaker_names", {})
+    found = voices_mod.match(prints, voices_mod.load_library(DATA_DIR), skip=set(names))
+    for spk, hit in found.items():
+        names[spk] = hit["name"]
+    if found:
+        meta["voice_matches"] = found
+    return found
+
+
+def _learn_voices(mid: str, named: dict):
+    """The user named speakers: remember how each of them sounds under that name."""
+    if not named or not config.load().get("remember_voices"):
+        return
+    prints = voices_mod.load_meeting(DATA_DIR / mid)
+    for spk, name in named.items():
+        if spk in prints and name:
+            voices_mod.learn(DATA_DIR, name, prints[spk], source=f"{mid}:{spk}")
 
 
 def _write_meta_unlocked(mid: str, meta: dict):
@@ -260,6 +285,7 @@ def worker():
                 if result.get("chunks"):
                     meta["chunks"] = result["chunks"]
             # clustering returns arbitrary ids; present them as Speaker 1..N
+            order = pipeline.speaker_order(result["segments"])
             n_speakers = pipeline.compact_speakers(result["segments"])
             write_transcript(mid, result["segments"])
             # a fresh transcript or fresh speakers is the new original
@@ -269,8 +295,13 @@ def worker():
                 num_speakers_found=n_speakers or result["num_speakers"],
                 processing_seconds=round(time.time() - t0),
             )
+            prints = voices_mod.remap(result.get("voiceprints") or {}, order)
+            voices_mod.save_meeting(d, prints)
+            meta.pop("voice_matches", None)
             with meta_lock(mid):
                 merge_user_fields(mid, meta)
+                if _recognise(meta, prints):
+                    _write_meta_unlocked(mid, meta)   # on disk now, so later merges keep the names
             summary, engine = summarizer.summarize(
                 result["segments"], meta.get("speaker_names", {}))
             (d / "summary.md").write_text(summary, encoding="utf-8")
@@ -520,6 +551,8 @@ def set_config(body: dict):
         allowed["diarizer"] = body["diarizer"]
     if isinstance(body.get("youtube_links"), bool):
         allowed["youtube_links"] = body["youtube_links"]
+    if isinstance(body.get("remember_voices"), bool):
+        allowed["remember_voices"] = body["remember_voices"]
     if body.get("default_language") in ("", "ms", "en"):
         allowed["default_language"] = body["default_language"]
     n = body.get("default_speakers")
@@ -1121,6 +1154,23 @@ def list_meetings():
     return out
 
 
+@app.get("/api/voices")
+def list_voices():
+    """The named voices remembered for recognition (names and counts only)."""
+    return [{"name": p["name"], "count": p.get("count", 1), "updated": p.get("updated", "")}
+            for p in sorted(voices_mod.load_library(DATA_DIR), key=lambda p: p["name"].lower())]
+
+
+@app.delete("/api/voices")
+def forget_all_voices():
+    return {"forgotten": voices_mod.forget(DATA_DIR)}
+
+
+@app.delete("/api/voices/{name}")
+def forget_voice(name: str):
+    return {"forgotten": voices_mod.forget(DATA_DIR, name)}
+
+
 @app.get("/api/tags")
 def list_tags():
     """Every tag in use, most used first, with how many meetings carry it."""
@@ -1208,13 +1258,20 @@ def patch_meeting(mid: str, body: dict):
             meta["title"] = str(body["title"]).strip() or meta["title"]
         if "tags" in body:
             meta["tags"] = clean_tags(body["tags"])
+        named = {}
         if "speaker_names" in body:
-            meta.setdefault("speaker_names", {}).update(
-                {str(k): str(v).strip() for k, v in body["speaker_names"].items() if str(v).strip()})
+            named = {str(k): str(v).strip() for k, v in body["speaker_names"].items() if str(v).strip()}
+            meta.setdefault("speaker_names", {}).update(named)
+            matches = meta.get("voice_matches") or {}
+            for k in named:
+                matches.pop(k, None)     # the user has now chosen this name themselves
+            if "voice_matches" in meta and not matches:
+                meta.pop("voice_matches")
             if meta.get("status") == "done":
                 # the built-in summary prints names in its speaking-time list
                 _refresh_summary(mid, meta, read_transcript(mid), names_only=True)
         _write_meta_unlocked(mid, meta)
+    _learn_voices(mid, named)
     return meta
 
 

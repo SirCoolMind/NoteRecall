@@ -641,5 +641,18 @@
   "set.pw.err.mismatch": "The two new passwords are not the same.",
   "set.pw.err.too_short": "Use at least 6 characters.",
   "set.pw.err.wrong_password": "The current password is wrong.",
-  "set.pw.forgot": "Forgot it? Stop NoteRecall, delete the \"password_hash\" line from config.json in the app folder, and start it again."
+  "set.pw.forgot": "Forgot it? Stop NoteRecall, delete the \"password_hash\" line from config.json in the app folder, and start it again.",
+  "set.voices.title": "Recognise speakers",
+  "set.voices.toggle": "Remember the voices I name",
+  "set.voices.toggle.desc": "When you name a speaker, NoteRecall keeps a voiceprint for that name and fills it in by itself in later meetings.",
+  "set.voices.privacy": "A voiceprint is a list of numbers that describes how a voice sounds; it is not a recording. Voiceprints are kept on this computer only, and are never sent anywhere (not even with the online engine). Recognised names are a guess: each meeting shows which ones to check. Ask people before you remember their voice.",
+  "set.voices.none": "No voices remembered yet. Turn this on, then name the speakers in a meeting.",
+  "set.voices.count.one": "from 1 meeting",
+  "set.voices.count.other": "from {n} meetings",
+  "set.voices.forget": "Forget",
+  "set.voices.forget_name": "Forget the voice of {name}",
+  "set.voices.forget_all": "Forget every voice",
+  "set.voices.confirm": "Forget the voice of {name}? Names already in your meetings stay.",
+  "set.voices.confirm_all": "Forget every remembered voice? Names already in your meetings stay.",
+  "meeting.voices.note": "Recognised by voice: {names}. Check they are right; change any name to correct it."
 }

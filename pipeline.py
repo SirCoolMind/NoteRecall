@@ -338,16 +338,37 @@ def assign_speakers(segments, turns):
     return segments
 
 
-def compact_speakers(segments: list) -> int:
-    """Renumber speakers 0..n-1 in order of first speaking.
-
-    Clustering hands back arbitrary cluster ids, so without this a meeting
-    with 5 voices can show up as "Speaker 11" / "Speaker 12"."""
+def speaker_order(segments: list) -> dict[int, int]:
+    """Raw cluster id -> the speaker number shown (0..n-1, in order of first speaking)."""
     order: dict[int, int] = {}
     for s in segments:
         spk = s.get("speaker", -1)
         if spk >= 0 and spk not in order:
             order[spk] = len(order)
+    return order
+
+
+def voiceprints(audio: np.ndarray, segments: list) -> dict:
+    """One voiceprint per speaker for recognising them in later meetings (voices.py), keyed by
+    raw cluster id. Only when "Recognise speakers" is on; {} when off or on any failure, because
+    it must never cost a meeting its transcript. Runs on the CPU: a few dozen short clips."""
+    import config as app_config
+    if not app_config.load().get("remember_voices") or not EMB_MODEL.exists():
+        return {}
+    try:
+        import voices
+        return voices.speaker_voiceprints(audio, segments, voices.make_extractor(EMB_MODEL, "cpu", DIAR_THREADS))
+    except Exception as e:
+        print(f"[pipeline] voiceprints skipped: {e}", flush=True)
+        return {}
+
+
+def compact_speakers(segments: list) -> int:
+    """Renumber speakers 0..n-1 in order of first speaking.
+
+    Clustering hands back arbitrary cluster ids, so without this a meeting
+    with 5 voices can show up as "Speaker 11" / "Speaker 12"."""
+    order = speaker_order(segments)
     for s in segments:
         spk = s.get("speaker", -1)
         s["speaker"] = order.get(spk, -1) if spk >= 0 else -1
@@ -389,12 +410,14 @@ def run_job(audio_path: Path, work_dir: Path, language: str | None,
     except Exception as e:
         print(f"[pipeline] diarization failed: {e}", flush=True)
         n_speakers = 0
+    prints = voiceprints(audio, segments) if n_speakers else {}
 
     wav.unlink(missing_ok=True)
     status_cb("summarizing", 95)
     return {"segments": segments, "language": lang,
             "duration": round(duration, 1), "num_speakers": n_speakers,
-            "diarizer": diarizer, "diarizer_fallback": last_fallback if diarizer else None}
+            "diarizer": diarizer, "diarizer_fallback": last_fallback if diarizer else None,
+            "voiceprints": prints}
 
 
 def rediarize_job(audio_path: Path, work_dir: Path, segments: list,
@@ -410,8 +433,9 @@ def rediarize_job(audio_path: Path, work_dir: Path, segments: list,
     for s in segments:
         s["speaker"] = -1
     segments = assign_speakers(segments, turns)
+    prints = voiceprints(audio, segments) if turns else {}
     wav.unlink(missing_ok=True)
     status_cb("summarizing", 95)
     n_speakers = len({s for _, _, s in turns}) if turns else 0
     return {"segments": segments, "num_speakers": n_speakers, "diarizer": diarizer,
-            "diarizer_fallback": last_fallback}
+            "diarizer_fallback": last_fallback, "voiceprints": prints}

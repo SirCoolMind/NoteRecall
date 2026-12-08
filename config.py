@@ -24,6 +24,7 @@ DEFAULTS = {
     "summary_prompt": "",       # your own instructions, used when summary_style is "custom"
     "vocabulary": "",           # names and terms to spell your way, one per line (see vocabulary.py)
     "watch_folder": "",         # recordings saved here are queued by themselves ("" = off; see watch.py)
+    "remember_voices": False,   # recognise named speakers in later meetings (voices.py). Opt-in.
     # Optional password (see auth.py). Delete "password_hash" to turn it off if it is forgotten.
     "password_hash": "",
     "session_secret": "",

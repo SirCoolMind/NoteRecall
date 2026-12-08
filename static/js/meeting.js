@@ -473,6 +473,16 @@ export function registerMeeting(Alpine) {
         return this.state === "ready" && isImplausibleSpeakerCount(this.speakerCount, this.total);
       },
 
+      // Names filled in by voice (Settings → Speakers): a guess, so say which ones to check.
+      get voiceNote() {
+        const found = this.state === "ready" && this.meta?.voice_matches;
+        if (!found) return "";
+        const names = Object.entries(found)
+          .filter(([spk, hit]) => this.meta.speaker_names?.[spk] === hit.name)
+          .map(([, hit]) => hit.name);
+        return names.length ? this.t("meeting.voices.note", { names: names.join(", ") }) : "";
+      },
+
       slotTitle(s) {
         return this.t("ribbon.slot_title", { speaker: this.speakerName(s.speaker), from: formatTime(s.start), to: formatTime(s.end) });
       },

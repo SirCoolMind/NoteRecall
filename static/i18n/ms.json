@@ -641,5 +641,18 @@
   "set.pw.err.mismatch": "Dua kata laluan baharu itu tidak sama.",
   "set.pw.err.too_short": "Gunakan sekurang-kurangnya 6 aksara.",
   "set.pw.err.wrong_password": "Kata laluan semasa salah.",
-  "set.pw.forgot": "Terlupa? Hentikan NoteRecall, padam baris \"password_hash\" dari config.json dalam folder aplikasi, dan mulakan semula."
+  "set.pw.forgot": "Terlupa? Hentikan NoteRecall, padam baris \"password_hash\" dari config.json dalam folder aplikasi, dan mulakan semula.",
+  "set.voices.title": "Kenal pasti penutur",
+  "set.voices.toggle": "Ingat suara yang saya namakan",
+  "set.voices.toggle.desc": "Apabila anda menamakan penutur, NoteRecall menyimpan cap suara untuk nama itu dan mengisinya sendiri dalam mesyuarat seterusnya.",
+  "set.voices.privacy": "Cap suara ialah senarai nombor yang menggambarkan bunyi sesuatu suara; ia bukan rakaman. Cap suara disimpan di komputer ini sahaja dan tidak dihantar ke mana-mana (walaupun dengan enjin dalam talian). Nama yang dikenal pasti hanyalah tekaan: setiap mesyuarat menunjukkan nama yang perlu disemak. Minta izin sebelum mengingati suara seseorang.",
+  "set.voices.none": "Belum ada suara yang diingati. Hidupkan ini, kemudian namakan penutur dalam mesyuarat.",
+  "set.voices.count.one": "daripada 1 mesyuarat",
+  "set.voices.count.other": "daripada {n} mesyuarat",
+  "set.voices.forget": "Lupakan",
+  "set.voices.forget_name": "Lupakan suara {name}",
+  "set.voices.forget_all": "Lupakan semua suara",
+  "set.voices.confirm": "Lupakan suara {name}? Nama yang sudah ada dalam mesyuarat anda kekal.",
+  "set.voices.confirm_all": "Lupakan semua suara yang diingati? Nama yang sudah ada dalam mesyuarat anda kekal.",
+  "meeting.voices.note": "Dikenal pasti melalui suara: {names}. Semak sama ada betul; tukar mana-mana nama untuk membetulkannya."
 }

@@ -50,6 +50,12 @@ Not in a numbered version yet.
   browser then signs in once on a small sign-in page. Changing or removing it
   signs other browsers out. Off by default. If you forget it, delete the
   `password_hash` line from `config.json` and restart.
+- **Recognise speakers.** Turn on **Settings → Speakers → Remember the voices
+  I name**, then name the speakers in a meeting. Later meetings fill those
+  names in by themselves when a voice clearly matches, and the meeting shows
+  which names were recognised so you can check them. A voiceprint is a list of
+  numbers, not a recording, and stays on this computer. Off by default. Each
+  voice can be forgotten in Settings.
 - **Correct a transcript.** Fix a line's text in place, give a line or a whole
   turn to another speaker, delete a line, and merge two speakers into one.
   The transcript as it was first written is kept, so you can put one line back

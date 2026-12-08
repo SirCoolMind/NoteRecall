@@ -467,6 +467,10 @@
                   <p class="mtags__error" role="alert" x-show="tagError" x-text="tagError"></p>
                 </div>
                 <p class="mnote mnote--error" role="alert" x-show="actionError" x-text="actionError"></p>
+                <div class="dnote" x-show="voiceNote" x-cloak role="note">
+                  <span class="dnote__icon" x-icon="'users'"></span>
+                  <p class="dnote__text" x-text="voiceNote"></p>
+                </div>
                 <div class="dnote" x-show="suspectSpeakers" x-cloak>
                   <span class="dnote__icon" x-icon="'alert-triangle'"></span>
                   <p class="dnote__text" x-text="$t('diar.warning', { n: speakerCount })"></p>
@@ -1428,6 +1432,39 @@
           <div x-segmented="{ labelledby: 'set-speakers', options: $segOptions('speakers'), value: defaultSpeakers, onChange: (v) => setDefaults('speakers', { default_speakers: Number(v) }) }"></div>
           <p class="dhint" x-text="$t('set.spk.count.hint')"></p>
         </div>
+      </section>
+
+      <!-- Remember voices: opt-in; voiceprints stay on this computer -->
+      <section class="dset" id="set-voices" aria-labelledby="h-voices">
+        <div class="dset__head">
+          <h3 class="dset__title" id="h-voices" x-text="$t('set.voices.title')"></h3>
+          <p class="fstate" :class="'is-' + sec.voices.state" role="status" aria-live="polite">
+            <span x-icon="stateIcon('voices')" x-show="sec.voices.state !== 'idle'"></span>
+            <span x-text="stateText('voices')"></span>
+            <button type="button" class="fstate__retry" x-show="sec.voices.state === 'error'" @click="retry('voices')" x-text="$t('set.retry')"></button>
+          </p>
+        </div>
+        <div class="choices">
+          <label class="choice" :class="{ 'is-on': rememberVoices }">
+            <input type="checkbox" id="set-voices-on" :checked="rememberVoices" @change="setVoices($event.target.checked)">
+            <span class="choice__text">
+              <span class="choice__name" x-text="$t('set.voices.toggle')"></span>
+              <span class="choice__desc" x-text="$t('set.voices.toggle.desc')"></span>
+            </span>
+          </label>
+        </div>
+        <p class="dhint dhint--top" x-text="$t('set.voices.privacy')"></p>
+        <p class="dhint" x-show="!voiceList.length" x-text="$t('set.voices.none')"></p>
+        <ul class="voices" x-show="voiceList.length" x-cloak>
+          <template x-for="v in voiceList" :key="v.name">
+            <li class="voices__row">
+              <span class="voices__name" x-text="v.name"></span>
+              <span class="voices__count" x-text="$t(v.count === 1 ? 'set.voices.count.one' : 'set.voices.count.other', { n: v.count })"></span>
+              <button type="button" class="btn" @click="forgetVoice(v.name)" :aria-label="$t('set.voices.forget_name', { name: v.name })" x-text="$t('set.voices.forget')"></button>
+            </li>
+          </template>
+        </ul>
+        <button type="button" class="btn" x-show="voiceList.length > 1" x-cloak @click="forgetVoice(null)" x-text="$t('set.voices.forget_all')"></button>
       </section>
       </div>
 
