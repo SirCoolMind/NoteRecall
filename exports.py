@@ -1,4 +1,4 @@
-"""Extra download formats: WebVTT subtitles, a Word document, and a printable page (for PDF).
+"""All meeting export formats: TXT, Markdown, SubRip (SRT), WebVTT, Word (.docx), and printable HTML.
 
 The Word file is written by hand (a .docx is a zip of a few XML parts), so there is no new
 dependency. The summary markdown is read into simple blocks: headings, paragraphs, bullets
@@ -13,9 +13,18 @@ from xml.sax.saxutils import escape as xml_escape
 
 import timing
 
+EXPORT_LABELS = {
+    "en": {"summary": "Summary", "transcript": "Transcript", "min": "min"},
+    "ms": {"summary": "Ringkasan", "transcript": "Transkrip", "min": "min"},
+}
+
+
+def safe_filename(title: str) -> str:
+    return "".join(c if c.isalnum() or c in " -_" else "_" for c in title)[:60].strip() or "meeting"
+
 
 def ts(sec: float, sep: str = ".") -> str:
-    """00:01:02.345 (WebVTT) or with "," (SubRip)."""
+    """00:01:02.345 (WebVTT) or with ',' (SubRip)."""
     sec = max(0.0, float(sec))
     h, rem = divmod(int(sec), 3600)
     m, s = divmod(rem, 60)
@@ -29,6 +38,34 @@ def clock(sec: float) -> str:
     h, rem = divmod(int(sec), 3600)
     m, s = divmod(rem, 60)
     return f"{h:02d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
+
+
+# ---------------------------------------------------------------- plain text / Markdown / SubRip
+
+def srt(segments: list[dict], label) -> str:
+    """SubRip subtitles with comma millisecond separator."""
+    lines = []
+    for i, s in enumerate(segments, 1):
+        lines += [str(i), f"{ts(s['start'], ',')} --> {ts(timing.spoken_end(s), ',')}",
+                  f"[{label(s['speaker'])}] {s['text']}", ""]
+    return "\n".join(lines)
+
+
+def markdown(title: str, created: str, duration: float, summary: str,
+             segments: list[dict], label) -> str:
+    lines = [f"# {title}", f"_{created} · {duration / 60:.0f} min_",
+             "", "## Summary", summary, "", "## Transcript", ""]
+    for s in segments:
+        lines.append(f"**[{clock(s['start'])}] {label(s['speaker'])}:** {s['text']}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def text(title: str, created: str, segments: list[dict], label) -> str:
+    lines = [title, created, "=" * 40, ""]
+    for s in segments:
+        lines.append(f"[{clock(s['start'])}] {label(s['speaker'])}: {s['text']}")
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------- WebVTT
@@ -246,3 +283,34 @@ def html(title: str, subtitle: str, summary_md: str, lines: list[tuple[str, str,
 </body>
 </html>
 """
+
+
+def render(fmt: str, meta: dict, segments: list[dict], summary: str,
+           label, lang: str = "en", auto_print: bool = False) -> tuple[str | bytes, str, dict]:
+    """Render any supported export format -> (body, media_type, headers)."""
+    title = meta["title"]
+    safe = safe_filename(title)
+    if fmt in ("docx", "html", "vtt"):
+        labels = EXPORT_LABELS.get(lang, EXPORT_LABELS["en"])
+        when = meta["created"].replace("T", " ")[:16]
+        subtitle = f"{when} · {meta.get('duration', 0) / 60:.0f} {labels['min']}"
+        lines = [(clock(s["start"]), label(s["speaker"]), s["text"]) for s in segments]
+        if fmt == "vtt":
+            return (vtt(segments, label), "text/vtt; charset=utf-8",
+                    {"Content-Disposition": f'attachment; filename="{safe}.vtt"'})
+        if fmt == "docx":
+            return (docx(title, subtitle, summary, lines, labels),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    {"Content-Disposition": f'attachment; filename="{safe}.docx"'})
+        page = html(title, subtitle, summary, lines, labels,
+                    lang if lang in EXPORT_LABELS else "en", auto_print=auto_print)
+        headers = {} if auto_print else {"Content-Disposition": f'attachment; filename="{safe}.html"'}
+        return page, "text/html; charset=utf-8", headers
+
+    if fmt == "srt":
+        body, ext = srt(segments, label), "srt"
+    elif fmt == "md":
+        body, ext = markdown(title, meta["created"], meta.get("duration", 0), summary, segments, label), "md"
+    else:
+        body, ext = text(title, meta["created"], segments, label), "txt"
+    return body, "text/plain; charset=utf-8", {"Content-Disposition": f'attachment; filename="{safe}.{ext}"'}

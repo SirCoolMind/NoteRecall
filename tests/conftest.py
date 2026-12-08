@@ -109,9 +109,7 @@ def client(data_dir, fake_pipeline):
     # Not used as a context manager, so the app lifespan (which would requeue
     # jobs from the data dir) does not run. Start one shared worker thread
     # instead; it reads DATA_DIR and pipeline.* lazily so monkeypatching works.
-    if not server._worker_started:
-        server._worker_started = True
-        threading.Thread(target=server.worker, daemon=True).start()
+    server.runner.start_worker()
     yield TestClient(server.app)
     fake_pipeline.resume()
     server.jobs.join()

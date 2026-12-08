@@ -4,13 +4,11 @@ Run:  .venv\\Scripts\\python.exe server.py   then open http://localhost:8756
 """
 
 import asyncio
-import json
 import os
-import queue
+import re
 import shutil
 import threading
 import time
-import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -22,12 +20,14 @@ from fastapi.staticfiles import StaticFiles
 
 import config
 import corrections
-import timing
 import engines
 import ffmpeg_tools
 import installer as installer_mod
+import job_runner
 import linkfetch
+import meeting_store
 import nemo_diar
+import qwen_asr
 import pipeline
 import search as search_mod
 import summarizer
@@ -48,327 +48,38 @@ DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(exist_ok=True)
 
 app = FastAPI(title="NoteRecall")
-jobs: "queue.Queue[str]" = queue.Queue()
-live_status: dict[str, dict] = {}  # id -> {stage, progress}
-# id -> lines transcribed so far in the running job. Memory only: nothing is
-# written until the job finishes, so an interrupted job leaves no half transcript.
-live_lines: dict[str, list] = {}
-live_sessions: dict[str, "live_mod.Session"] = {}  # id -> recording in progress (Record button)
-live_sessions_lock = threading.Lock()
+store = meeting_store.MeetingStore(lambda: DATA_DIR)
+runner = job_runner.JobRunner(store)
+
+# Compatibility aliases for tests that inspect queue/live state or helpers on server.
+jobs = runner.jobs
+live_status = runner.live_status
+live_lines = runner.live_lines
+live_sessions = runner.live_sessions
+clean_tags = meeting_store.clean_tags
+MAX_TAGS = meeting_store.MAX_TAGS
+DOWNLOAD_SHARE = job_runner.DOWNLOAD_SHARE
+worker = runner.worker
+requeue_unfinished = runner.requeue_unfinished
+new_meeting_id = meeting_store.new_meeting_id
+speaker_label = meeting_store.speaker_label
 
 
-# ---------------------------------------------------------------- storage
-
-def meeting_dir(mid: str) -> Path:
-    d = DATA_DIR / mid
-    if not d.is_dir():
-        raise HTTPException(404, "meeting not found")
-    return d
+@app.exception_handler(meeting_store.MeetingNotFoundError)
+async def _not_found_handler(_request: Request, exc: meeting_store.MeetingNotFoundError):
+    return JSONResponse({"detail": str(exc)}, status_code=404)
 
 
-def read_meta(mid: str) -> dict:
-    p = meeting_dir(mid) / "meta.json"
-    for attempt in range(3):
-        try:
-            return json.loads(p.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            if attempt == 2:
-                raise
-            time.sleep(0.05)
-
-
-_meta_locks: dict[str, threading.RLock] = {}
-_meta_locks_guard = threading.Lock()
-USER_FIELDS = ("title", "speaker_names", "tags")  # editable by the user at any time
-MAX_TAGS, MAX_TAG_CHARS = 12, 30
-
-
-def clean_tags(value) -> list[str]:
-    """Tags as sent -> a tidy list: trimmed, spaces collapsed, no repeats (ignoring case),
-    at most MAX_TAGS of at most MAX_TAG_CHARS each. Order kept."""
-    if not isinstance(value, list):
-        return []
-    out, seen = [], set()
-    for raw in value:
-        tag = " ".join(str(raw).split())[:MAX_TAG_CHARS].strip()
-        if tag and tag.lower() not in seen:
-            seen.add(tag.lower())
-            out.append(tag)
-        if len(out) == MAX_TAGS:
-            break
-    return out
-
-
-def meta_lock(mid: str) -> threading.RLock:
-    """Per-meeting lock: serialises every read-modify-write of meta.json."""
-    with _meta_locks_guard:
-        return _meta_locks.setdefault(mid, threading.RLock())
-
-
-def write_meta(mid: str, meta: dict):
-    with meta_lock(mid):
-        _write_meta_unlocked(mid, meta)
-
-
-def merge_user_fields(mid: str, meta: dict, skip=()):
-    """Pull user-editable fields from disk into the worker's stale copy.
-    Caller must hold meta_lock(mid)."""
-    try:
-        disk = read_meta(mid)
-    except Exception:
-        return
-    for k in USER_FIELDS:
-        if k in disk and k not in skip:
-            meta[k] = disk[k]
-
-
-def _recognise(meta: dict, prints: dict):
-    """Fill in names for speakers who sound like a voice named in an earlier meeting
-    (only when "Recognise speakers" is on, and never over a name the user gave)."""
-    if not prints or not config.load().get("remember_voices"):
-        return {}
-    names = meta.setdefault("speaker_names", {})
-    found = voices_mod.match(prints, voices_mod.load_library(DATA_DIR), skip=set(names))
-    for spk, hit in found.items():
-        names[spk] = hit["name"]
-    if found:
-        meta["voice_matches"] = found
-    return found
-
-
-def _learn_voices(mid: str, named: dict):
-    """The user named speakers: remember how each of them sounds under that name."""
-    if not named or not config.load().get("remember_voices"):
-        return
-    prints = voices_mod.load_meeting(DATA_DIR / mid)
-    for spk, name in named.items():
-        if spk in prints and name:
-            voices_mod.learn(DATA_DIR, name, prints[spk], source=f"{mid}:{spk}")
-
-
-def _write_meta_unlocked(mid: str, meta: dict):
-    # atomic: write to temp file then replace, so readers never see a partial file
-    p = DATA_DIR / mid / "meta.json"
-    tmp = p.with_suffix(".json.tmp")
-    data = json.dumps(meta, ensure_ascii=False, indent=1)
-    tmp.write_text(data, encoding="utf-8")
-    for _ in range(25):
-        try:
-            os.replace(tmp, p)
-            return
-        except PermissionError:
-            # Windows: replace fails while a reader has the file open
-            time.sleep(0.02)
-    tmp.unlink(missing_ok=True)
-    p.write_text(data, encoding="utf-8")  # last resort, non-atomic
-
-
-def _replace_file(tmp: Path, p: Path, data: str):
-    for _ in range(25):
-        try:
-            os.replace(tmp, p)
-            return
-        except PermissionError:
-            # Windows: replace fails while a reader has the file open
-            time.sleep(0.02)
-    tmp.unlink(missing_ok=True)
-    p.write_text(data, encoding="utf-8")  # last resort, non-atomic
-
-
-def write_transcript(mid: str, segments: list):
-    """Atomic like meta.json, so a reader never sees half a transcript."""
-    p = DATA_DIR / mid / "transcript.json"
-    tmp = p.with_suffix(".json.tmp")
-    data = json.dumps(segments, ensure_ascii=False)
-    tmp.write_text(data, encoding="utf-8")
-    _replace_file(tmp, p, data)
-
-
-def read_transcript(mid: str) -> list[dict]:
-    p = meeting_dir(mid) / "transcript.json"
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
-
-
-def speaker_label(meta: dict, spk: int) -> str:
-    if spk < 0:
-        return "?"
-    return meta.get("speaker_names", {}).get(str(spk), f"Speaker {spk + 1}")
-
-
-# ---------------------------------------------------------------- worker
-
-def _note_diarizer(meta: dict, result: dict):
-    """Which speaker model ran, and when Nemotron-3 was chosen but Standard ran
-    instead, why (diarizer_fallback: {"code", "detail"}); a clean run clears it."""
-    if result.get("diarizer"):
-        meta["diarizer"] = result["diarizer"]
-    if result.get("diarizer_fallback"):
-        meta["diarizer_fallback"] = result["diarizer_fallback"]
-    else:
-        meta.pop("diarizer_fallback", None)
-
-
-def _has_audio(d: Path, meta: dict) -> bool:
-    name = meta.get("audio_file")
-    return bool(name) and (d / name).is_file()
-
-
-DOWNLOAD_SHARE = 4   # a link's download fills 0..4 %, just under "converting"
-
-
-def _fetch_link(mid: str, d: Path, meta: dict, status):
-    """Download a link meeting's audio (worker thread). Raises linkfetch.LinkError."""
-    status("downloading", 0)
-    got = linkfetch.fetch(meta["source_url"], d,
-                          lambda f: status("downloading", f * DOWNLOAD_SHARE))
-    meta["audio_file"] = got["file"]
-    with meta_lock(mid):
-        merge_user_fields(mid, meta)
-        # the video's own title, unless the user typed one or renamed it meanwhile
-        if got["title"] and meta.get("title") == linkfetch.PLACEHOLDER_TITLE:
-            meta["title"] = got["title"]
-        _write_meta_unlocked(mid, meta)
-
-
-def worker():
-    while True:
-        kind, mid, arg = jobs.get()
-        d = DATA_DIR / mid
-        try:
-            meta = read_meta(mid)
-        except Exception:
-            jobs.task_done()
-            continue
-
-        def status(stage, progress):
-            progress = round(progress)
-            changed = (meta.get("status") != stage or meta.get("progress") != progress)
-            meta["status"], meta["progress"] = stage, progress
-            if changed:  # progress callbacks fire very often; only hit disk on change
-                with meta_lock(mid):
-                    merge_user_fields(mid, meta)
-                    _write_meta_unlocked(mid, meta)
-            # after the file: a reader that sees "error" here must also find the reason on disk
-            live_status[mid] = {"stage": stage, "progress": progress}
-
-        def line(seg):
-            live_lines.setdefault(mid, []).append(
-                {"start": seg.get("start", 0), "text": seg.get("text", "")})
-
-        # run_job only takes the status callback, so the line callback rides on it
-        status.line = line
-
-        try:
-            t0 = time.time()
-            if kind == "rediarize":
-                segments = read_transcript(mid)
-                result = pipeline.rediarize_job(
-                    d / meta["audio_file"], d, segments, arg or None, status)
-                meta["num_speakers"] = arg or 0
-                _note_diarizer(meta, result)
-                # re-detecting speakers intentionally resets the names; persist
-                # the reset now so later merges pick up the empty dict from disk
-                with meta_lock(mid):
-                    merge_user_fields(mid, meta, skip=("speaker_names",))
-                    meta["speaker_names"] = {}
-                    _write_meta_unlocked(mid, meta)
-            else:
-                if meta.get("source_url") and not _has_audio(d, meta):
-                    _fetch_link(mid, d, meta, status)
-                result = pipeline.run_job(
-                    d / meta["audio_file"], d,
-                    meta.get("language") or None,
-                    meta.get("num_speakers") or None,
-                    status,
-                )
-                meta.update(duration=result["duration"],
-                            detected_language=result["language"])
-                if result.get("speakers_by"):
-                    meta["speakers_by"] = result["speakers_by"]
-                _note_diarizer(meta, result)
-                if result.get("chunks"):
-                    meta["chunks"] = result["chunks"]
-            # clustering returns arbitrary ids; present them as Speaker 1..N
-            order = pipeline.speaker_order(result["segments"])
-            n_speakers = pipeline.compact_speakers(result["segments"])
-            write_transcript(mid, result["segments"])
-            # a fresh transcript or fresh speakers is the new original
-            corrections.drop_backup(d)
-            meta.pop("summary_stale", None)
-            meta.update(
-                num_speakers_found=n_speakers or result["num_speakers"],
-                processing_seconds=round(time.time() - t0),
-            )
-            prints = voices_mod.remap(result.get("voiceprints") or {}, order)
-            voices_mod.save_meeting(d, prints)
-            meta.pop("voice_matches", None)
-            with meta_lock(mid):
-                merge_user_fields(mid, meta)
-                if _recognise(meta, prints):
-                    _write_meta_unlocked(mid, meta)   # on disk now, so later merges keep the names
-            summary, engine = summarizer.summarize(
-                result["segments"], meta.get("speaker_names", {}))
-            (d / "summary.md").write_text(summary, encoding="utf-8")
-            meta["summary_engine"] = engine
-            if meta.get("live") and meta.get("audio_file") == live_mod.WAV_FILE:
-                meta["audio_file"] = _compress_recording(d) or meta["audio_file"]
-            meta.pop("error", None)
-            meta.pop("error_code", None)
-            live_lines.pop(mid, None)   # before "done" is visible: the real transcript takes over
-            status("done", 100)
-        except Exception as e:
-            import traceback
-            traceback.print_exc()
-            meta["error"] = str(e)
-            # link failures carry a code the screens translate; anything else clears it
-            if isinstance(e, linkfetch.LinkError):
-                meta["error_code"] = "link_" + e.code
-            else:
-                meta.pop("error_code", None)
-            live_lines.pop(mid, None)
-            status("error", 0)
-        finally:
-            live_status.pop(mid, None)
-            live_lines.pop(mid, None)
-            jobs.task_done()
-
-
-_worker_started = False
-_worker_start_lock = threading.Lock()
-
-
-def requeue_unfinished():
-    """Jobs interrupted by a server restart get re-run from scratch."""
-    for d in sorted(DATA_DIR.iterdir()):
-        mp = d / "meta.json"
-        if not mp.exists():
-            continue
-        try:
-            m = json.loads(mp.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        if m.get("status") == "recording":
-            if not live_mod.recover(d):
-                shutil.rmtree(d, ignore_errors=True)
-                continue
-            m.update(status="queued", progress=0)
-            write_meta(m["id"], m)
-        if m.get("status") not in ("done", "error"):
-            print(f"[server] re-queuing interrupted job {m['id']}", flush=True)
-            jobs.put(("full", m["id"], None))
+@app.exception_handler(meeting_store.MeetingBusyError)
+async def _busy_handler(_request: Request, exc: meeting_store.MeetingBusyError):
+    return JSONResponse({"detail": str(exc)}, status_code=409)
 
 
 def start_background():
     """Start the worker thread (once) and re-queue interrupted jobs.
     Runs at app startup, not at import, so tests can point DATA_DIR elsewhere."""
-    global _worker_started
-    with _worker_start_lock:
-        if _worker_started:
-            return
-        _worker_started = True
-        DATA_DIR.mkdir(exist_ok=True)
-        threading.Thread(target=worker, daemon=True).start()
-        requeue_unfinished()
+    if runner.start_worker():
+        runner.requeue_unfinished()
         threading.Thread(target=watcher.run_forever, daemon=True).start()
 
 
@@ -486,9 +197,27 @@ class FreshStatic(StaticFiles):
 app.mount("/static", FreshStatic(directory=BASE_DIR / "static"), name="static")
 
 
-@app.get("/",response_class=HTMLResponse)
+_HTML_INCLUDE = re.compile(r"<!-- @include ([\w.-]+)((?:\s+\w+=[^\s>]+)*) -->\r?\n?")
+
+
+def _render_partial(name: str) -> str:
+    """Assemble build-free HTML partials from static/partials/ (ADR-0001)."""
+    pdir = BASE_DIR / "static" / "partials"
+    text = (pdir / name).read_text(encoding="utf-8")
+
+    def repl(m):
+        part = _render_partial(m.group(1))
+        for kv in m.group(2).split():
+            k, v = kv.split("=", 1)
+            part = part.replace("{{" + k + "}}", v)
+        return part
+
+    return _HTML_INCLUDE.sub(repl, text)
+
+
+@app.get("/", response_class=HTMLResponse)
 def index():
-    return (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
+    return _render_partial("shell.html")
 
 
 # The old standalone pages now live inside the Settings drawer of the app shell.
@@ -507,7 +236,8 @@ def api_status():
     cfg = config.load()
     return {
         "version": __version__,
-        "device": pipeline._whisper_device or "not loaded yet",
+        "device": (qwen_asr.loaded_device() if cfg.get("engine") == "qwen3" else pipeline._whisper_device)
+                  or "not loaded yet",
         "ollama_model": summarizer.ollama_model(),
         "ai_provider": _ai_provider_public(cfg),
         "queue_size": jobs.qsize(),
@@ -551,7 +281,7 @@ def get_config():
 @app.post("/api/config")
 def set_config(body: dict):
     allowed = {}
-    if body.get("engine") in ("local", "gemini"):
+    if body.get("engine") in ("local", "qwen3", "gemini"):
         allowed["engine"] = body["engine"]
     if isinstance(body.get("gemini_model"), str) and body["gemini_model"].strip():
         allowed["gemini_model"] = body["gemini_model"].strip()
@@ -559,6 +289,8 @@ def set_config(body: dict):
         allowed["device"] = body["device"]
     if body.get("whisper_model") in ("large-v3", "medium", "small", "base"):
         allowed["whisper_model"] = body["whisper_model"]
+    if body.get("qwen_asr_model") in qwen_asr.MODELS:
+        allowed["qwen_asr_model"] = body["qwen_asr_model"]
     if body.get("diarizer") in ("standard", "nemotron"):
         allowed["diarizer"] = body["diarizer"]
     if isinstance(body.get("youtube_links"), bool):
@@ -747,6 +479,26 @@ def _fixes(cfg: dict) -> dict:
                        "cmd": f"{LNX_PIP} install torch --index-url {installer_mod.TORCH_CUDA_INDEX}"},
                       {"do": "Then", "cmd": f"{LNX_PIP} install -r requirements-nemo.txt"}],
         },
+        "qwen_asr_pkg": {
+            "windows": [{"do": "Easiest: Settings → Transcription → Qwen3-ASR → Install now. By hand: PyTorch first "
+                               "(CUDA build for NVIDIA cards; skip if already installed)",
+                         "cmd": f"{WIN_PIP} install torch --index-url {installer_mod.TORCH_CUDA_INDEX}"},
+                        {"do": "Then Transformers with Qwen3-ASR built in",
+                         "cmd": f'{WIN_PIP} install -U "{installer_mod.QWEN_TRANSFORMERS}"'}],
+            "linux": [{"do": "Easiest: Settings → Transcription → Qwen3-ASR → Install now. By hand: PyTorch first "
+                             "(CUDA build for NVIDIA cards; skip if already installed)",
+                       "cmd": f"{LNX_PIP} install torch --index-url {installer_mod.TORCH_CUDA_INDEX}"},
+                      {"do": "Then Transformers with Qwen3-ASR built in",
+                       "cmd": f'{LNX_PIP} install -U "{installer_mod.QWEN_TRANSFORMERS}"'}],
+        },
+        "qwen_asr_model": {
+            "windows": [{"do": "Download the Qwen3-ASR model",
+                         "cmd": f'{WIN_PY} -c "from huggingface_hub import snapshot_download; '
+                                f"snapshot_download('{qwen_asr.hf_repo(cfg.get('qwen_asr_model') or qwen_asr.DEFAULT_MODEL)}')\""}],
+            "linux": [{"do": "Download the Qwen3-ASR model",
+                       "cmd": f'{LNX_PY} -c "from huggingface_hub import snapshot_download; '
+                              f"snapshot_download('{qwen_asr.hf_repo(cfg.get('qwen_asr_model') or qwen_asr.DEFAULT_MODEL)}')\""}],
+        },
         "yt_dlp": {
             "windows": [{"do": "Install or update the YouTube downloader", "cmd": f"{WIN_PIP} install -U yt-dlp"}],
             "linux": [{"do": "Install or update the YouTube downloader", "cmd": f"{LNX_PIP} install -U yt-dlp"}],
@@ -809,9 +561,9 @@ def _evaluate(cfg: dict) -> dict:
         mod = __import__("sherpa_onnx")
         add("sherpa_onnx", "sherpa-onnx (speaker detection)", True,
             getattr(mod, "__version__", "installed"),
-            "Also used by 'Re-detect speakers' on cloud meetings", req="local")
+            "Also used by 'Re-detect speakers' on cloud meetings", req="speakers")
     except ImportError:
-        add("sherpa_onnx", "sherpa-onnx (speaker detection)", False, "not installed", req="local")
+        add("sherpa_onnx", "sherpa-onnx (speaker detection)", False, "not installed", req="speakers")
 
     if cfg.get("device") == "cpu":
         add("cuda", "NVIDIA GPU (CUDA)", True, "CPU-only mode selected — GPU not used",
@@ -840,10 +592,21 @@ def _evaluate(cfg: dict) -> dict:
 
     add("seg_model", "Speaker segmentation model", pipeline.SEG_MODEL.exists(),
         pipeline.SEG_MODEL.name if pipeline.SEG_MODEL.exists() else "missing from models/",
-        req="local")
+        req="speakers")
     add("emb_model", "Speaker embedding model", pipeline.EMB_MODEL.exists(),
         pipeline.EMB_MODEL.name if pipeline.EMB_MODEL.exists() else "missing from models/",
-        req="local")
+        req="speakers")
+
+    # Optional Qwen3-ASR engine: needed only while it is the chosen engine.
+    q_ok = qwen_asr.native_available() or qwen_asr.package_available()
+    add("qwen_asr_pkg", "Transformers + PyTorch (Qwen3-ASR engine)", q_ok,
+        ("transformers " + __import__("transformers").__version__ if qwen_asr.native_available() else "qwen-asr package")
+        if q_ok else "not installed",
+        "" if q_ok else "Needs PyTorch and transformers 5.13 or newer", req="qwen3")
+    qm = cfg.get("qwen_asr_model") or qwen_asr.DEFAULT_MODEL
+    q_have = qwen_asr.model_present(qm)
+    add("qwen_asr_model", f"Qwen3-ASR model '{qm.split('/')[-1]}'", q_have,
+        str(qwen_asr.model_cache_dir(qm)) if q_have else "not downloaded yet", req="qwen3")
 
     # Optional Nemotron-3 speaker detection. Never "required", even while chosen:
     # a missing install just falls back to the standard diarizer, so it must not
@@ -898,7 +661,7 @@ def _diarizer_gate() -> dict:
 # ---------------------------------------------------------------- updates
 
 def _meeting_busy() -> bool:
-    return jobs.unfinished_tasks > 0 or bool(live_status)
+    return runner.is_busy()
 
 
 app_updater = updater_mod.Updater(BASE_DIR, busy=_meeting_busy)
@@ -1006,34 +769,11 @@ def setup_check():
     return out
 
 
-def new_meeting_id() -> str:
-    return datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
-
-
 def create_meeting(src, filename: str, title: str = "", language: str = "", num_speakers: int = 0,
                    extra: dict | None = None) -> str:
-    """Queue a new meeting from a recording. src is a readable binary file object.
-    Used by the upload, the watch folder and anything else that adds recordings."""
-    mid = new_meeting_id()
-    d = DATA_DIR / mid
-    d.mkdir()
-    safe_name = "audio" + Path(filename or "audio.mp3").suffix.lower()
-    with open(d / safe_name, "wb") as f:
-        shutil.copyfileobj(src, f)
-    meta = {
-        "id": mid,
-        "title": title.strip() or Path(filename or "Meeting").stem,
-        "created": datetime.now().isoformat(timespec="seconds"),
-        "audio_file": safe_name,
-        "language": language if language in ("ms", "en") else "",
-        "num_speakers": num_speakers if num_speakers > 0 else 0,
-        "status": "queued", "progress": 0,
-        "speaker_names": {},
-        "engine": config.load()["engine"],
-        **(extra or {}),
-    }
-    write_meta(mid, meta)
-    jobs.put(("full", mid, None))
+    """Queue a new meeting from a recording. src is a readable binary file object."""
+    mid = store.create_from_file(src, filename, title, language, num_speakers, extra)
+    runner.enqueue("full", mid, None)
     return mid
 
 
@@ -1045,11 +785,7 @@ def _add_watched(path: Path) -> str:
                               int(cfg.get("default_speakers") or 0), extra={"source": "watch"})
 
 
-watcher = watch_mod.Watcher(lambda: config.load().get("watch_folder", ""), lambda: DATA_DIR, _add_watched)
-
-
-def _safe_filename(title: str) -> str:
-    return "".join(c if c.isalnum() or c in " -_" else "_" for c in title)[:60].strip() or "meeting"
+watcher = watch_mod.Watcher(lambda: config.load().get("watch_folder", ""), lambda: store.data_dir, _add_watched)
 
 
 def _zip_response(dirs: list[Path], name: str, tasks: BackgroundTasks):
@@ -1061,16 +797,15 @@ def _zip_response(dirs: list[Path], name: str, tasks: BackgroundTasks):
 @app.get("/api/meetings/{mid}/backup")
 def backup_meeting(mid: str, tasks: BackgroundTasks):
     """One meeting as a zip: audio, transcript, summary and details."""
-    meta = read_meta(mid)
-    return _zip_response([meeting_dir(mid)], f"{_safe_filename(meta['title'])}.noterecall.zip", tasks)
+    meta = store.read_meta(mid)
+    return _zip_response([store.meeting_dir(mid)], f"{exports_mod.safe_filename(meta['title'])}.noterecall.zip", tasks)
 
 
 @app.get("/api/backup")
 def backup_all(tasks: BackgroundTasks):
     """Every meeting in one zip (it can be large: the audio is included)."""
-    dirs = [d for d in sorted(DATA_DIR.iterdir()) if d.is_dir() and (d / "meta.json").exists()]
     stamp = datetime.now().strftime("%Y-%m-%d")
-    return _zip_response(dirs, f"NoteRecall backup {stamp}.zip", tasks)
+    return _zip_response(store.all_meeting_dirs(), f"NoteRecall backup {stamp}.zip", tasks)
 
 
 @app.post("/api/restore")
@@ -1085,9 +820,9 @@ async def restore_backup(file: UploadFile = File(...)):
 
         def queued(mid, meta):
             if meta.get("status") == "queued":
-                jobs.put(("full", mid, None))
+                runner.enqueue("full", mid, None)
         try:
-            ids = backup_mod.restore(tmp, DATA_DIR, new_meeting_id, queued)
+            ids = backup_mod.restore(tmp, store.data_dir, new_meeting_id, queued)
         except backup_mod.RestoreError as e:
             raise HTTPException(400, e.code)
         return {"restored": ids}
@@ -1111,8 +846,6 @@ async def upload(file: UploadFile = File(...), title: str = Form(""),
 @app.post("/api/meetings/link")
 def add_link(body: dict):
     """A meeting from a YouTube link: {url, title?, language?, num_speakers?}.
-    Only when the "YouTube links" setting is on. The download itself runs in the
-    worker, so this returns at once and the row shows the progress.
     Refusals carry a code in `detail`: link_off (403), link_bad_link (400), link_not_installed (409)."""
     if not config.load().get("youtube_links"):
         raise HTTPException(403, "link_off")
@@ -1122,168 +855,63 @@ def add_link(body: dict):
     if not linkfetch.available():
         raise HTTPException(409, "link_not_installed")
     title = body.get("title") if isinstance(body.get("title"), str) else ""
-    language = body.get("language")
+    language = body.get("language") or ""
     n = body.get("num_speakers")
     n = n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else 0
-    mid = datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
-    (DATA_DIR / mid).mkdir()
-    meta = {
-        "id": mid,
-        "title": title.strip() or linkfetch.PLACEHOLDER_TITLE,
-        "created": datetime.now().isoformat(timespec="seconds"),
-        "audio_file": "",
-        "source_url": url,
-        "language": language if language in ("ms", "en") else "",
-        "num_speakers": n,
-        "status": "queued", "progress": 0,
-        "speaker_names": {},
-        "engine": config.load()["engine"],
-    }
-    write_meta(mid, meta)
-    jobs.put(("full", mid, None))
+    mid = store.create_from_link(url, title, language, n)
+    runner.enqueue("full", mid, None)
     return {"id": mid}
-
-
-def _quick_summary(d: Path) -> str:
-    """The gist shown on a schedule row; empty when there is no (readable) summary.md."""
-    try:
-        return summarizer.quick_summary((d / "summary.md").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return ""
 
 
 @app.get("/api/meetings")
 def list_meetings():
-    out = []
-    for d in sorted(DATA_DIR.iterdir(), reverse=True):
-        if (d / "meta.json").exists():
-            m = json.loads((d / "meta.json").read_text(encoding="utf-8"))
-            live = live_status.get(m["id"])
-            if live:
-                m.update(status=live["stage"], progress=live["progress"])
-            m["quick_summary"] = _quick_summary(d)
-            out.append(m)
-    return out
+    return store.list_meetings(runner.live_status)
 
 
 @app.get("/api/voices")
 def list_voices():
     """The named voices remembered for recognition (names and counts only)."""
     return [{"name": p["name"], "count": p.get("count", 1), "updated": p.get("updated", "")}
-            for p in sorted(voices_mod.load_library(DATA_DIR), key=lambda p: p["name"].lower())]
+            for p in sorted(voices_mod.load_library(store.data_dir), key=lambda p: p["name"].lower())]
 
 
 @app.delete("/api/voices")
 def forget_all_voices():
-    return {"forgotten": voices_mod.forget(DATA_DIR)}
+    return {"forgotten": voices_mod.forget(store.data_dir)}
 
 
 @app.delete("/api/voices/{name}")
 def forget_voice(name: str):
-    return {"forgotten": voices_mod.forget(DATA_DIR, name)}
+    return {"forgotten": voices_mod.forget(store.data_dir, name)}
 
 
 @app.get("/api/tags")
 def list_tags():
     """Every tag in use, most used first, with how many meetings carry it."""
-    counts: dict[str, list] = {}
-    for d in DATA_DIR.iterdir():
-        p = d / "meta.json"
-        if not p.exists():
-            continue
-        try:
-            tags = json.loads(p.read_text(encoding="utf-8")).get("tags") or []
-        except (OSError, json.JSONDecodeError):
-            continue
-        for t in tags:
-            entry = counts.setdefault(t.lower(), [t, 0])
-            entry[1] += 1
-    return [{"tag": t, "count": n} for t, n in sorted(counts.values(), key=lambda x: (-x[1], x[0].lower()))]
+    return store.list_tags()
 
 
 @app.get("/api/search")
 def search_meetings(q: str = ""):
-    """Everything said in every finished meeting that contains `q` (ignoring
-    case): {query, total, meetings: {id: {total, hits: [{index, start, speaker,
-    text}]}}}. Each meeting carries its first few hits and the full count."""
-    return search_mod.find(DATA_DIR, q)
+    """Everything said in every finished meeting that contains `q` (ignoring case)."""
+    return search_mod.find(store.data_dir, q)
 
 
 @app.get("/api/meetings/{mid}/live")
 def get_live_lines(mid: str, after: int = 0):
-    """While a recording is being transcribed: the lines produced so far, from
-    line number `after` on. {status, progress, total, lines: [{start, text}]}.
-    Speakers are not known yet. Empty once the job has finished."""
-    meta = read_meta(mid)
-    live = live_status.get(mid)
-    if live:
-        meta.update(status=live["stage"], progress=live["progress"])
-    lines = live_lines.get(mid) or []
-    session = live_sessions.get(mid)
-    if session:
-        lines = [{"start": x["start"], "text": x["text"]} for x in session.view()["lines"]]
-    after = max(0, after)
-    return {"status": meta.get("status"), "progress": meta.get("progress", 0),
-            "total": len(lines), "lines": lines[after:]}
+    """Lines produced so far while a recording is being transcribed, from `after` on."""
+    return runner.get_live_lines(mid, after)
 
 
 @app.get("/api/meetings/{mid}")
 def get_meeting(mid: str):
-    meta = read_meta(mid)
-    live = live_status.get(mid)
-    if live:
-        meta.update(status=live["stage"], progress=live["progress"])
-    summary_p = DATA_DIR / mid / "summary.md"
-    return {
-        "meta": meta,
-        "segments": read_transcript(mid),
-        "summary": summary_p.read_text(encoding="utf-8") if summary_p.exists() else "",
-        # True while the untouched transcript is kept beside a corrected one
-        "corrected": corrections.has_backup(DATA_DIR / mid),
-        "known_names": known_speaker_names(),
-    }
+    return store.get_meeting(mid, runner.live_status)
 
 
 # ---------------------------------------------------------------- record while transcribing
-def _compress_recording(d: Path) -> str:
-    """audio.wav -> audio.ogg (Opus, a tenth of the size) once it has been transcribed twice.
-    Returns the new file name, or "" to keep the wav (no Opus in this ffmpeg, or it failed)."""
-    import subprocess
-    src, dst = d / live_mod.WAV_FILE, d / "audio.ogg"
-    try:
-        r = subprocess.run([pipeline.FFMPEG, "-y", "-i", str(src), "-c:a", "libopus", "-b:a", "32k", str(dst)],
-                           capture_output=True, timeout=1800)
-        if r.returncode != 0 or not dst.exists() or dst.stat().st_size == 0:
-            dst.unlink(missing_ok=True)
-            return ""
-    except Exception as e:
-        print(f"[server] keeping the wav: {e}", flush=True)
-        dst.unlink(missing_ok=True)
-        return ""
-    try:
-        src.unlink()
-    except OSError:
-        pass   # still being played: it goes with the meeting
-    return dst.name
-
-
-def _live_ended(session):
-    """A recording stopped (or was discarded): queue the full transcript, or remove it all."""
-    with live_sessions_lock:
-        live_sessions.pop(session.mid, None)
-    d = session.dir
-    if session.state == "cancelled" or session.samples == 0 or not (d / live_mod.WAV_FILE).exists():
-        shutil.rmtree(d, ignore_errors=True)
-        return
-    with meta_lock(session.mid):
-        meta = read_meta(session.mid)
-        meta.update(status="queued", progress=0)
-        _write_meta_unlocked(session.mid, meta)
-    jobs.put(("full", session.mid, None))
-
 
 def _live_session(mid: str):
-    session = live_sessions.get(mid)
+    session = runner.get_live_session(mid)
     if session is None:
         raise HTTPException(404, "This recording is not in progress.")
     return session
@@ -1291,42 +919,15 @@ def _live_session(mid: str):
 
 @app.post("/api/live")
 def live_start(body: dict = None):
-    """Start a recording that is transcribed as it arrives. The browser then sends 16 kHz mono
-    16-bit PCM to /api/live/{id}/audio and, at the end, calls /finish (or /cancel)."""
-    body = body or {}
-    language = body.get("language") if body.get("language") in ("ms", "en") else ""
-    try:
-        speakers = max(0, int(body.get("num_speakers") or 0))
-    except (TypeError, ValueError):
-        speakers = 0
-    title = " ".join(str(body.get("title") or "").split())[:200] or \
-        "Recording " + datetime.now().strftime("%Y-%m-%d %H-%M")
-    mid = new_meeting_id()
-    d = DATA_DIR / mid
-    d.mkdir()
-    write_meta(mid, {
-        "id": mid, "title": title,
-        "created": datetime.now().isoformat(timespec="seconds"),
-        "audio_file": live_mod.WAV_FILE,
-        "language": language, "num_speakers": speakers,
-        "status": "recording", "progress": 0,
-        "speaker_names": {}, "engine": config.load()["engine"],
-        "live": True,
-    })
-    session = live_mod.Session(mid, d, language or None, pipeline.transcribe_live, _live_ended)
-    with live_sessions_lock:
-        live_sessions[mid] = session
-    return {"id": mid, "sample_rate": live_mod.SR}
-
-
-MAX_LIVE_BODY = live_mod.SR * 2 * 120   # two minutes of audio in one request is plenty
+    """Start a recording that is transcribed as it arrives."""
+    return runner.live_start(body)
 
 
 @app.post("/api/live/{mid}/audio")
 async def live_audio(mid: str, request: Request, offset: int = 0):
     session = _live_session(mid)
     data = await request.body()
-    if len(data) > MAX_LIVE_BODY:
+    if len(data) > job_runner.MAX_LIVE_BODY:
         raise HTTPException(413, "Too much audio in one request.")
     try:
         received = session.add(max(0, offset), data)
@@ -1337,17 +938,11 @@ async def live_audio(mid: str, request: Request, offset: int = 0):
 
 @app.get("/api/live/{mid}")
 def live_view(mid: str, after: int = 0):
-    """The draft so far: {state, error, total, lines: [{start, end, text}] from `after`,
-    recorded, transcribed} (seconds). After the recording it is read from live.json."""
-    session = live_sessions.get(mid)
-    if session:
-        return session.view(after)
-    draft = live_mod.read_draft(meeting_dir(mid))
-    if draft is None:
+    """The draft so far, or from live.json after the recording ends."""
+    view = runner.live_view(mid, after)
+    if view is None:
         raise HTTPException(404, "No live transcript for this meeting.")
-    lines = draft["lines"]
-    return {"state": "done", "error": draft.get("error", ""), "total": len(lines),
-            "lines": lines[max(0, after):], "recorded": None, "transcribed": None}
+    return view
 
 
 @app.post("/api/live/{mid}/finish")
@@ -1358,133 +953,46 @@ def live_finish(mid: str):
 
 @app.post("/api/live/{mid}/cancel")
 def live_cancel(mid: str):
-    session = live_sessions.get(mid)
-    if session:
-        session.cancel()
+    runner.live_cancel(mid)
     return {"ok": True}
 
 
 @app.get("/api/meetings/{mid}/compare")
 def compare_meeting(mid: str):
-    """The live draft beside the transcript made from the whole recording (compare.py). Uses the
-    transcript as it came out, before any corrections, so the comparison is machine to machine."""
-    d = meeting_dir(mid)
+    """The live draft beside the transcript made from the whole recording (compare.py)."""
+    d = store.meeting_dir(mid)
     draft = live_mod.read_draft(d)
     if draft is None:
         raise HTTPException(404, "No live transcript for this meeting.")
     corrected = corrections.has_backup(d)
-    segments = corrections.read_backup(d)["segments"] if corrected else read_transcript(mid)
+    segments = corrections.read_backup(d)["segments"] if corrected else store.read_transcript(mid)
     out = compare_mod.compare(draft["lines"], segments)
     out.update(complete=draft.get("complete", True), error=draft.get("error", ""), corrected=corrected)
     return out
 
 
-def known_speaker_names() -> list[str]:
-    """Every name the user has given a speaker, in any meeting: offered as
-    suggestions when naming a speaker, so a regular is typed once."""
-    names = set()
-    for d in DATA_DIR.iterdir():
-        try:
-            m = json.loads((d / "meta.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        names.update(str(v).strip() for v in (m.get("speaker_names") or {}).values() if str(v).strip())
-    return sorted(names, key=str.casefold)
-
-
 @app.get("/api/meetings/{mid}/audio")
 def get_audio(mid: str):
-    meta = read_meta(mid)
-    if not _has_audio(DATA_DIR / mid, meta):   # a link that has not downloaded yet
-        raise HTTPException(404, "no audio yet")
-    return FileResponse(DATA_DIR / mid / meta["audio_file"])
+    return FileResponse(store.audio_path(mid))
 
 
 @app.patch("/api/meetings/{mid}")
 def patch_meeting(mid: str, body: dict):
-    with meta_lock(mid):
-        meta = read_meta(mid)
-        if "title" in body:
-            meta["title"] = str(body["title"]).strip() or meta["title"]
-        if "tags" in body:
-            meta["tags"] = clean_tags(body["tags"])
-        named = {}
-        if "speaker_names" in body:
-            named = {str(k): str(v).strip() for k, v in body["speaker_names"].items() if str(v).strip()}
-            meta.setdefault("speaker_names", {}).update(named)
-            matches = meta.get("voice_matches") or {}
-            for k in named:
-                matches.pop(k, None)     # the user has now chosen this name themselves
-            if "voice_matches" in meta and not matches:
-                meta.pop("voice_matches")
-            if meta.get("status") == "done":
-                # the built-in summary prints names in its speaking-time list
-                _refresh_summary(mid, meta, read_transcript(mid), names_only=True)
-        _write_meta_unlocked(mid, meta)
-    _learn_voices(mid, named)
-    return meta
+    return store.patch_meeting(mid, body)
 
 
 # ---------------------------------------------------------------- corrections
-# Fixing a finished transcript by hand. See corrections.py for the rules and
-# for where the untouched original is kept.
-
-def _refresh_summary(mid: str, meta: dict, segments: list, names_only: bool = False) -> str:
-    """After a correction. The built-in summary is instant, so it is rewritten
-    on the spot. An AI-written one takes minutes: it is kept and marked stale,
-    and the Summary tab offers to write it again. Caller holds meta_lock(mid)."""
-    p = DATA_DIR / mid / "summary.md"
-    if meta.get("summary_engine") == "extractive" and segments:
-        text = summarizer.extractive(segments, meta.get("speaker_names", {}))
-        p.write_text(text, encoding="utf-8")
-        meta.pop("summary_stale", None)
-        return text
-    if not names_only:
-        meta["summary_stale"] = True
-    return p.read_text(encoding="utf-8") if p.exists() else ""
-
 
 def _correct(mid: str, change):
-    """Run change(segments, meta) -> (changed indexes, removed index or None)
-    on a finished meeting and save the result. 409 while the meeting is being
-    processed, 400 when the change does not apply."""
-    d = meeting_dir(mid)
-    with meta_lock(mid):
-        meta = read_meta(mid)
-        if meta.get("status") != "done" or mid in live_status:
-            raise HTTPException(409, "this meeting is being processed")
-        segments = read_transcript(mid)
-        before = json.dumps(segments, ensure_ascii=False)
-        names_before = dict(meta.get("speaker_names") or {})
-        meta.setdefault("speaker_names", {})
-        try:
-            changed, removed = change(segments, meta)
-        except corrections.CorrectionError as e:
-            raise HTTPException(400, str(e))
-        summary = None
-        if changed or removed is not None:
-            corrections.backup_once(d, json.loads(before), names_before)
-            write_transcript(mid, segments)
-            meta["num_speakers_found"] = len(corrections.speakers_in(segments))
-            summary = _refresh_summary(mid, meta, segments)
-            _write_meta_unlocked(mid, meta)
-        if summary is None:
-            sp = d / "summary.md"
-            summary = sp.read_text(encoding="utf-8") if sp.exists() else ""
-        return {
-            "changed": {str(i): segments[i] for i in changed},
-            "removed": removed,
-            "meta": meta,
-            "summary": summary,
-            "corrected": corrections.has_backup(d),
-        }
+    try:
+        return store.apply_correction(mid, change, runner.is_busy)
+    except corrections.CorrectionError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.patch("/api/meetings/{mid}/segments/{index}")
 def correct_segment(mid: str, index: int, body: dict):
-    """Correct one line. Body: {start, text?} | {start, restore: true} |
-    {start, speaker: N | "new", turn?: bool}. `start` is the line's start time
-    as the browser has it, so a stale page cannot edit the wrong line."""
+    """Correct one line: text, restore, or speaker assignment."""
     def change(segments, meta):
         seg = corrections.locate(segments, index, body.get("start"))
         changed = []
@@ -1502,7 +1010,7 @@ def correct_segment(mid: str, index: int, body: dict):
 
 @app.delete("/api/meetings/{mid}/segments/{index}")
 def delete_segment(mid: str, index: int, start: float | None = None):
-    """Remove one line (a line Whisper made up over silence, for example)."""
+    """Remove one line."""
     def change(segments, meta):
         corrections.locate(segments, index, start)
         del segments[index]
@@ -1521,82 +1029,44 @@ def merge_speakers(mid: str, body: dict):
 
 @app.post("/api/meetings/{mid}/corrections/discard")
 def discard_corrections(mid: str):
-    """Put the transcript back as the pipeline wrote it and forget every
-    correction (text, speakers, deleted lines, merges)."""
-    d = meeting_dir(mid)
-    with meta_lock(mid):
-        meta = read_meta(mid)
-        if meta.get("status") != "done" or mid in live_status:
-            raise HTTPException(409, "this meeting is being processed")
-        if not corrections.has_backup(d):
-            raise HTTPException(400, "nothing to discard")
-        try:
-            original = corrections.read_backup(d)
-        except (OSError, ValueError) as e:
-            raise HTTPException(500, f"the saved original cannot be read: {e}")
-        write_transcript(mid, original["segments"])
-        meta["speaker_names"] = original["speaker_names"]
-        meta["num_speakers_found"] = len(corrections.speakers_in(original["segments"]))
-        _refresh_summary(mid, meta, original["segments"])
-        _write_meta_unlocked(mid, meta)
-        corrections.drop_backup(d)
-    return get_meeting(mid)
+    """Put the transcript back as the pipeline wrote it and forget every correction."""
+    try:
+        return store.discard_corrections(mid, runner.is_busy, runner.live_status)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except OSError as e:
+        raise HTTPException(500, f"the saved original cannot be read: {e}")
 
 
 @app.post("/api/meetings/{mid}/retranscribe")
 def retranscribe(mid: str):
-    """Re-run the whole pipeline on the stored audio, using the engine that is
-    configured now (e.g. after switching local <-> cloud)."""
-    with meta_lock(mid):
-        meta = read_meta(mid)
-        meta["engine"] = config.load()["engine"]
-        meta["status"], meta["progress"] = "queued", 0
-        _write_meta_unlocked(mid, meta)
-    jobs.put(("full", mid, None))
-    return {"ok": True, "engine": meta["engine"]}
+    """Re-run the whole pipeline on the stored audio, using the configured engine."""
+    return runner.retranscribe(mid)
 
 
 @app.post("/api/meetings/{mid}/rediarize")
 def rediarize(mid: str, num_speakers: int = 0):
     """Re-run speaker detection only (keeps the transcript text)."""
-    if not read_transcript(mid):
-        raise HTTPException(400, "no transcript yet")
-    with meta_lock(mid):
-        meta = read_meta(mid)
-        meta["status"], meta["progress"] = "queued", 0
-        _write_meta_unlocked(mid, meta)
-    jobs.put(("rediarize", mid, num_speakers if num_speakers > 0 else None))
-    return {"ok": True}
+    try:
+        return runner.rediarize(mid, num_speakers)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.post("/api/meetings/{mid}/resummarize")
 def resummarize(mid: str, body: dict = None):
-    """Write the summary again. body {"style"} picks a style for this meeting only;
-    without it the meeting keeps the style it was last written in, else the setting."""
-    meta = read_meta(mid)
-    segments = read_transcript(mid)
-    if not segments:
-        raise HTTPException(400, "no transcript yet")
-    style = (body or {}).get("style")
-    if style not in (*summarizer.STYLES, "custom"):
-        style = meta.get("summary_style")
-    summary, engine = summarizer.summarize(segments, meta.get("speaker_names", {}), style=style)
-    (DATA_DIR / mid / "summary.md").write_text(summary, encoding="utf-8")
-    with meta_lock(mid):
-        meta = read_meta(mid)  # re-read: names may have changed during the summary
-        meta["summary_engine"] = engine
-        if style:
-            meta["summary_style"] = style
-        meta.pop("summary_stale", None)
-        _write_meta_unlocked(mid, meta)
-    return {"summary": summary, "engine": engine}
+    """Write the summary again."""
+    try:
+        return store.resummarize(mid, style=(body or {}).get("style"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.post("/api/meetings/{mid}/ask")
 def ask_meeting(mid: str, body: dict):
     """Answer a question from this meeting's transcript. 409 when no AI model is set up."""
-    meta = read_meta(mid)
-    segments = read_transcript(mid)
+    meta = store.read_meta(mid)
+    segments = store.read_transcript(mid)
     if not segments:
         raise HTTPException(400, "no transcript yet")
     try:
@@ -1612,78 +1082,18 @@ def ask_meeting(mid: str, body: dict):
 
 @app.delete("/api/meetings/{mid}")
 def delete_meeting(mid: str):
-    session = live_sessions.get(mid)
-    if session:
-        session.cancel()
-        return {"ok": True}
-    shutil.rmtree(meeting_dir(mid))
+    runner.delete_or_cancel(mid)
     return {"ok": True}
-
-
-def _fmt_ts(sec: float, srt=False) -> str:
-    h, rem = divmod(int(sec), 3600)
-    m, s = divmod(rem, 60)
-    if srt:
-        ms = int((sec - int(sec)) * 1000)
-        return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
-    return f"{h:02d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
-
-
-_EXPORT_LABELS = {
-    "en": {"summary": "Summary", "transcript": "Transcript", "min": "min"},
-    "ms": {"summary": "Ringkasan", "transcript": "Transkrip", "min": "min"},
-}
 
 
 @app.get("/api/meetings/{mid}/export")
 def export(mid: str, format: str = "txt", lang: str = "en", print: int = 0):
-    meta = read_meta(mid)
-    segs = read_transcript(mid)
-    summary_p = DATA_DIR / mid / "summary.md"
-    summary = summary_p.read_text(encoding="utf-8") if summary_p.exists() else ""
-    title = meta["title"]
-    safe = "".join(c if c.isalnum() or c in " -_" else "_" for c in title)[:60]
-
-    if format in ("docx", "html", "vtt"):
-        labels = _EXPORT_LABELS.get(lang, _EXPORT_LABELS["en"])
-        label = lambda spk: speaker_label(meta, spk)  # noqa: E731
-        when = meta["created"].replace("T", " ")[:16]
-        subtitle = f"{when} · {meta.get('duration', 0) / 60:.0f} {labels['min']}"
-        lines = [(exports_mod.clock(s["start"]), label(s["speaker"]), s["text"]) for s in segs]
-        if format == "vtt":
-            return PlainTextResponse(exports_mod.vtt(segs, label), media_type="text/vtt; charset=utf-8", headers={
-                "Content-Disposition": f'attachment; filename="{safe}.vtt"'})
-        if format == "docx":
-            data = exports_mod.docx(title, subtitle, summary, lines, labels)
-            return Response(data, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                            headers={"Content-Disposition": f'attachment; filename="{safe}.docx"'})
-        page = exports_mod.html(title, subtitle, summary, lines, labels, lang if lang in _EXPORT_LABELS else "en",
-                                auto_print=bool(print))
-        # print=1 opens it in a tab to print; otherwise it is a file to keep
-        headers = {} if print else {"Content-Disposition": f'attachment; filename="{safe}.html"'}
-        return HTMLResponse(page, headers=headers)
-
-    if format == "srt":
-        lines = []
-        for i, s in enumerate(segs, 1):
-            lines += [str(i), f"{_fmt_ts(s['start'], True)} --> {_fmt_ts(timing.spoken_end(s), True)}",
-                      f"[{speaker_label(meta, s['speaker'])}] {s['text']}", ""]
-        body, ext = "\n".join(lines), "srt"
-    elif format == "md":
-        lines = [f"# {title}", f"_{meta['created']} · {meta.get('duration', 0) / 60:.0f} min_",
-                 "", "## Summary", summary, "", "## Transcript", ""]
-        for s in segs:
-            lines.append(f"**[{_fmt_ts(s['start'])}] {speaker_label(meta, s['speaker'])}:** {s['text']}")
-            lines.append("")
-        body, ext = "\n".join(lines), "md"
-    else:
-        lines = [title, meta["created"], "=" * 40, ""]
-        for s in segs:
-            lines.append(f"[{_fmt_ts(s['start'])}] {speaker_label(meta, s['speaker'])}: {s['text']}")
-        body, ext = "\n".join(lines), "txt"
-
-    return PlainTextResponse(body, headers={
-        "Content-Disposition": f'attachment; filename="{safe}.{ext}"'})
+    meta = store.read_meta(mid)
+    body, media_type, headers = exports_mod.render(
+        format, meta, store.read_transcript(mid), store.read_summary(mid),
+        lambda spk: speaker_label(meta, spk), lang=lang, auto_print=bool(print),
+    )
+    return Response(content=body, media_type=media_type, headers=headers)
 
 
 if __name__ == "__main__":
